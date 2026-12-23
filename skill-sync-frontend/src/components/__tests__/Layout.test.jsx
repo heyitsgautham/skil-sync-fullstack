@@ -29,23 +29,16 @@ const renderLayout = (path = '/dashboard') =>
 
 const sidebarItems = () =>
     within(screen.getByRole('navigation'))
-        .getAllByRole('button')
-        .map((button) => button.textContent);
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
 
 test.each([
     {
         user: student,
-        items: [
-            'Dashboard',
-            'AI Resume Intelligence',
-            'AI Recommendations',
-            'Browse Internships',
-            'My Applications',
-            'My Profile',
-        ],
+        items: ['Overview', 'Resume', 'Recommended', 'All internships', 'Applications', 'Profile'],
     },
-    { user: company, items: ['Dashboard', 'My Internships', 'AI Candidate Ranking', 'My Profile'] },
-    { user: admin, items: ['Dashboard', 'User Management', 'All Internships', 'Analytics', 'My Profile'] },
+    { user: company, items: ['Overview', 'Internships', 'Candidates', 'Company profile'] },
+    { user: admin, items: ['Overview', 'All internships', 'Users', 'Analytics', 'Profile'] },
 ])("the $user.role menu lists only that role's pages", ({ user, items }) => {
     signIn(user);
     renderLayout();
@@ -53,25 +46,26 @@ test.each([
     expect(sidebarItems()).toEqual(items);
 });
 
-test('the top bar names the current page, including the create page, and falls back to SkillSync', () => {
+test('the browser tab and the menu name the current page', () => {
     signIn(company);
     const { unmount } = renderLayout('/intelligent-ranking');
-    expect(within(screen.getByRole('banner')).getByText('AI Candidate Ranking')).toBeInTheDocument();
+    expect(document.title).toBe('Candidates | SkillSync');
+    expect(screen.getByRole('link', { current: 'page' })).toHaveAccessibleName('Candidates');
     unmount();
 
     const { unmount: unmountCreate } = renderLayout('/internships/create');
-    expect(within(screen.getByRole('banner')).getByText('Post New Internship')).toBeInTheDocument();
+    expect(document.title).toBe('Post an internship | SkillSync');
     unmountCreate();
 
     renderLayout('/somewhere-else');
-    expect(within(screen.getByRole('banner')).getByText('SkillSync')).toBeInTheDocument();
+    expect(document.title).toBe('SkillSync');
 });
 
 test('choosing a menu item navigates to its page', () => {
     signIn(admin);
     renderLayout();
 
-    userEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Analytics' }));
+    userEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Analytics' }));
 
     expect(screen.getByTestId('navigated-away')).toBeInTheDocument();
 });
@@ -81,28 +75,48 @@ test('the account menu shows who is signed in and logs them out', async () => {
     signIn(student);
     renderLayout();
 
-    userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Account menu' }));
+    userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByText('asha@example.com')).toBeInTheDocument();
 
-    userEvent.click(within(menu).getByRole('menuitem', { name: 'Logout' }));
+    userEvent.click(within(menu).getByRole('menuitem', { name: 'Log out' }));
 
     expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('user')).toBeNull();
     vi.restoreAllMocks();
 });
 
-test('clicking the brand collapses the sidebar and remembers it', () => {
+test('the sidebar collapses to icons and remembers it', () => {
     signIn(student);
     const { unmount } = renderLayout();
     expect(localStorage.getItem('sidebarCollapsed')).toBeNull();
 
-    userEvent.click(within(screen.getByRole('navigation')).getByText('SkillSync'));
+    userEvent.click(screen.getByRole('button', { name: 'Collapse menu' }));
     expect(localStorage.getItem('sidebarCollapsed')).toBe('true');
     unmount();
 
-    // A new page starts collapsed, and a second click expands it again
+    // A new page starts collapsed, and its links keep their names, and it expands again
     renderLayout();
-    userEvent.click(within(screen.getByRole('navigation')).getByText('SkillSync'));
+    expect(screen.getByRole('link', { name: 'Resume' })).toHaveTextContent('');
+    userEvent.click(screen.getByRole('button', { name: 'Expand menu' }));
     expect(localStorage.getItem('sidebarCollapsed')).toBe('false');
+});
+
+test('on a phone the menu opens from the top bar', async () => {
+    vi.stubGlobal('matchMedia', (query) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+    }));
+    signIn(company);
+    renderLayout();
+    expect(screen.queryByRole('link', { name: 'Candidates' })).not.toBeInTheDocument();
+
+    userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Open menu' }));
+
+    expect(await screen.findByRole('link', { name: 'Candidates' })).toHaveAttribute('href', '/intelligent-ranking');
+    vi.unstubAllGlobals();
 });

@@ -1,17 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import toast from 'react-hot-toast';
 import Register from '../Register';
 import authService from '../../services/authService';
 
 vi.mock('../../services/authService', () => ({
     __esModule: true,
     default: { register: vi.fn() },
-}));
-vi.mock('react-hot-toast', () => ({
-    __esModule: true,
-    default: { success: vi.fn(), error: vi.fn() },
 }));
 
 const renderRegister = () =>
@@ -25,18 +20,19 @@ const renderRegister = () =>
     );
 
 const fill = ({
+    nameLabel = /^Full name/,
     name = 'Asha Raman',
     email = 'asha@example.com',
     password = 'secret-123',
     confirm = password,
 } = {}) => {
-    userEvent.paste(screen.getByLabelText(/Full Name/), name);
-    userEvent.paste(screen.getByLabelText(/Email Address/), email);
+    userEvent.paste(screen.getByLabelText(nameLabel), name);
+    userEvent.paste(screen.getByLabelText(/^Email/), email);
     userEvent.paste(screen.getByLabelText(/^Password/), password);
-    userEvent.paste(screen.getByLabelText(/Confirm Password/), confirm);
+    userEvent.paste(screen.getByLabelText(/^Repeat password/), confirm);
 };
 
-const submit = () => userEvent.click(screen.getByRole('button', { name: 'Sign Up' }));
+const submit = () => userEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -68,7 +64,6 @@ test('signs up as a student and moves to the login page', async () => {
         password: 'secret-123',
         role: 'student',
     });
-    expect(toast.success).toHaveBeenCalled();
     vi.advanceTimersByTime(2000);
     expect(await screen.findByText('Login page')).toBeInTheDocument();
     vi.useRealTimers();
@@ -78,9 +73,9 @@ test('signs up as a company when that role is chosen', async () => {
     authService.register.mockResolvedValue({ message: 'ok' });
     renderRegister();
 
-    fill({ name: 'Acme Labs', email: 'hr@acme.test' });
     userEvent.click(screen.getByRole('combobox'));
     userEvent.click(screen.getByRole('option', { name: 'Company' }));
+    fill({ nameLabel: /^Company name/, name: 'Acme Labs', email: 'hr@acme.test' });
     submit();
 
     await screen.findByText('ok');
@@ -109,6 +104,5 @@ test('shows the server error and stays on the page', async () => {
     submit();
 
     expect(await screen.findByText('Email already registered')).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith('Email already registered');
     expect(screen.queryByText('Login page')).not.toBeInTheDocument();
 });

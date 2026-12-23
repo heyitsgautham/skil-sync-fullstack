@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { Toaster } from 'react-hot-toast';
 import Login from './pages/Login';
@@ -19,45 +19,19 @@ import CompanyProfile from './pages/company/CompanyProfile';
 import AdminProfile from './pages/admin/AdminProfile';
 import PrivateRoute from './components/PrivateRoute';
 import authService from './services/authService';
-
-// Create Material-UI theme
-const theme = createTheme({
-    palette: {
-        primary: {
-            main: '#1976d2',
-        },
-        secondary: {
-            main: '#dc004e',
-        },
-    },
-});
+import theme, { color } from './theme';
 
 function App() {
     return (
         <ThemeProvider theme={theme}>
             <CssBaseline />
             <Toaster
-                position="top-right"
+                position="bottom-center"
                 toastOptions={{
                     duration: 4000,
-                    style: {
-                        background: '#363636',
-                        color: '#fff',
-                    },
-                    success: {
-                        duration: 3000,
-                        iconTheme: {
-                            primary: '#4caf50',
-                            secondary: '#fff',
-                        },
-                    },
-                    error: {
-                        duration: 4000,
-                        iconTheme: {
-                            primary: '#f44336',
-                            secondary: '#fff',
-                        },
-                    },
+                    style: { background: color.ink, color: '#fff', fontSize: '0.875rem' },
+                    success: { iconTheme: { primary: color.has, secondary: color.accentDark } },
+                    error: { duration: 6000, iconTheme: { primary: '#f0b9ab', secondary: color.danger } },
                 }}
             />
             <Router>
