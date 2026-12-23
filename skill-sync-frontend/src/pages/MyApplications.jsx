@@ -43,7 +43,7 @@ const ApplicationRow = ({ application }) => {
             }}
         >
             <Box sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' }, minWidth: 0 }}>
-                <Typography variant="h3">
+                <Typography variant="h3" component="h2">
                     {application.internship_title || `Internship #${application.internship_id}`}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">

@@ -1,5 +1,5 @@
 import { Box, Button, Chip, Typography } from '@mui/material';
-import { visuallyHidden } from '@mui/utils';
+import FileButton from '../../components/ui/FileButton';
 import { color } from '../../theme';
 
 /** Choose or drop a resume, then have it read. */
@@ -44,21 +44,14 @@ const UploadPanel = ({
             />
         )}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 2 }}>
-            <Button
-                component="label"
+            <FileButton
                 variant={file ? 'outlined' : 'contained'}
+                accept=".pdf,.doc,.docx,.txt"
+                onChange={handleFileUpload}
                 disabled={loading}
-                sx={{ '&:focus-within': { outline: `2px solid ${color.accent}`, outlineOffset: 2 } }}
             >
                 {file ? 'Choose another' : 'Choose file'}
-                <input
-                    accept=".pdf,.doc,.docx,.txt"
-                    id="resume-upload"
-                    type="file"
-                    style={visuallyHidden}
-                    onChange={handleFileUpload}
-                />
-            </Button>
+            </FileButton>
             {file && (
                 <Button variant="contained" onClick={handleParseResume} disabled={loading}>
                     {loading ? 'Reading' : 'Read resume'}

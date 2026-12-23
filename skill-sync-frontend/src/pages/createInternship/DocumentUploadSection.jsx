@@ -1,5 +1,5 @@
-import { Box, Button, Typography } from '@mui/material';
-import { visuallyHidden } from '@mui/utils';
+import { Box, Typography } from '@mui/material';
+import FileButton from '../../components/ui/FileButton';
 import { color } from '../../theme';
 
 /** Fill the form from a job description document. */
@@ -17,29 +17,18 @@ const DocumentUploadSection = ({ fileInputRef, handleFileSelect, uploading, uplo
         }}
     >
         <Box>
-            <Typography variant="h3">Already have a job description?</Typography>
+            <Typography variant="h3" component="h2">
+                Already have a job description?
+            </Typography>
             <Typography variant="body2" color="text.secondary" role="status">
                 {uploading && 'Reading the document'}
                 {!uploading && uploadedFileName && `Filled from ${uploadedFileName}`}
                 {!uploading && !uploadedFileName && 'Fill this form from a PDF, DOCX, DOC or TXT file.'}
             </Typography>
         </Box>
-        <Button
-            component="label"
-            variant="outlined"
-            disabled={uploading}
-            sx={{ background: '#fff', '&:focus-within': { outline: `2px solid ${color.accent}`, outlineOffset: 2 } }}
-        >
+        <FileButton ref={fileInputRef} accept=".pdf,.docx,.doc,.txt" onChange={handleFileSelect} disabled={uploading}>
             Choose file
-            <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,.doc,.txt"
-                onChange={handleFileSelect}
-                disabled={uploading}
-                style={visuallyHidden}
-            />
-        </Button>
+        </FileButton>
     </Box>
 );
 

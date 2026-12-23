@@ -11,6 +11,7 @@ import {
     TableHead,
     TableRow,
 } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import { Link } from 'react-router-dom';
 import EmptyState from '../../components/ui/EmptyState';
 import PageHeader from '../../components/ui/PageHeader';
@@ -90,7 +91,9 @@ const CompanyOverview = () => {
                                 <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                                     Under 60%
                                 </TableCell>
-                                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />
+                                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                                    <span style={visuallyHidden}>Actions</span>
+                                </TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>

@@ -85,6 +85,8 @@ const AuthFrame = ({ title, prompt, link, to, children }) => (
             </Box>
         </Box>
         <Box
+            component="aside"
+            aria-label="What SkillSync does"
             sx={{
                 display: { xs: 'none', md: 'flex' },
                 flexDirection: 'column',

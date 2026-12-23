@@ -13,6 +13,7 @@ import {
     Typography,
 } from '@mui/material';
 import apiClient from '../services/api';
+import FileButton from './ui/FileButton';
 
 /** Apply to one internship, with the active resume or one written for it. */
 const InternshipApplicationDialog = ({ open, onClose, internship, onSuccess }) => {
@@ -128,16 +129,13 @@ const InternshipApplicationDialog = ({ open, onClose, internship, onSuccess }) =
                         {tailoredResumeFile ? (
                             <Chip label={tailoredResumeFile.name} onDelete={handleRemoveFile} />
                         ) : (
-                            <Button variant="outlined" component="label">
+                            <FileButton
+                                aria-label="Resume for this internship"
+                                accept=".pdf,.doc,.docx,.txt"
+                                onChange={handleFileChange}
+                            >
                                 Choose file
-                                <input
-                                    type="file"
-                                    aria-label="Resume for this internship"
-                                    hidden
-                                    accept=".pdf,.doc,.docx,.txt"
-                                    onChange={handleFileChange}
-                                />
-                            </Button>
+                            </FileButton>
                         )}
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                             PDF, DOC, DOCX or TXT, up to 10 MB
