@@ -59,7 +59,7 @@ test('asks for the current candidate and everyone flagged with them, once each',
     const calls = fakeBackend([['get', '/filter/flagged-candidates-details', { candidates: CANDIDATES }]]);
     renderModal();
 
-    await screen.findByText('Same Mobile Number');
+    await screen.findByText('Same phone number');
     expect(calls).toHaveLength(1);
     expect(calls[0].params).toEqual({ candidate_ids: '1,2,3' });
 });
@@ -73,18 +73,18 @@ test('groups the matches by shared detail and marks the current candidate', asyn
     expect(within(github).getAllByRole('row')).toHaveLength(4);
     expect(screen.getByText('2 candidates')).toBeInTheDocument();
     expect(screen.getByText('3 candidates')).toBeInTheDocument();
-    expect(within(mobile).getAllByText('Current')).toHaveLength(1);
+    expect(within(mobile).getAllByText(/\(this one\)/)).toHaveLength(1);
 });
 
-test('links profiles with a protocol and shows N/A for missing details', async () => {
+test('links profiles with a protocol and says None for missing details', async () => {
     fakeBackend([['get', '/filter/flagged-candidates-details', { candidates: CANDIDATES }]]);
     renderModal();
 
     const [mobile] = await screen.findAllByRole('table');
-    const linkedIn = within(mobile).getAllByRole('link', { name: /View Profile/ })[0];
+    const linkedIn = within(mobile).getAllByRole('link', { name: /View profile/ })[0];
     expect(linkedIn).toHaveAttribute('href', 'https://linkedin.com/in/asha');
     expect(linkedIn).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(within(mobile).getAllByText('N/A').length).toBeGreaterThan(0);
+    expect(within(mobile).getAllByText('None').length).toBeGreaterThan(0);
 });
 
 test('does not load anything while closed', () => {

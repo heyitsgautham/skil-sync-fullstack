@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SendEmailModal from '../SendEmailModal';
 import { company, fakeBackend, fail, signIn } from '../../testUtils/backend';
@@ -32,9 +32,10 @@ test('lists the recipients and prefills a subject naming the internship', () => 
     fakeBackend([]);
     renderModal();
 
-    expect(screen.getByText('2 Selected')).toBeInTheDocument();
-    expect(screen.getByText('ID: 5 • Score: 88.3%')).toBeInTheDocument();
-    expect(screen.getByText('ID: 9')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Email 2 candidates' })).toBeInTheDocument();
+    const [asha, ravi] = within(screen.getByRole('list', { name: 'Recipients' })).getAllByRole('listitem');
+    expect(asha).toHaveTextContent('Asha Raman88% match');
+    expect(ravi).toHaveTextContent(/^Ravi Kumar$/);
     expect(screen.getByLabelText(/Subject/)).toHaveValue('Congratulations! Next Round - Data Intern');
 });
 
@@ -48,9 +49,9 @@ test('sends the edited subject and message to the selected students', async () =
 
     userEvent.clear(screen.getByLabelText(/Subject/));
     userEvent.paste(screen.getByLabelText(/Subject/), 'Interview invite');
-    userEvent.click(screen.getByRole('button', { name: 'Send to 2 Candidates' }));
+    userEvent.click(screen.getByRole('button', { name: 'Send to 2 candidates' }));
 
-    expect(await screen.findByText(/Successfully sent 2 email\(s\)!/)).toBeInTheDocument();
+    expect(await screen.findByText('Sent 2.')).toBeInTheDocument();
     const body = calls[0].body;
     expect(body.internship_id).toBe(7);
     expect(body.candidate_ids).toEqual([5, 9]);
@@ -69,19 +70,19 @@ test('reports partial failures', async () => {
     ]);
     renderModal();
 
-    userEvent.click(screen.getByRole('button', { name: 'Send to 2 Candidates' }));
+    userEvent.click(screen.getByRole('button', { name: 'Send to 2 candidates' }));
 
-    expect(await screen.findByText(/1 email\(s\) failed to send/)).toBeInTheDocument();
+    expect(await screen.findByText('Sent 1. 1 did not go through.')).toBeInTheDocument();
 });
 
 test('shows the server error and lets the company try again', async () => {
     fakeBackend([['post', '/candidate-emails/send-to-candidates', fail(500, 'Failed to send emails')]]);
     renderModal();
 
-    userEvent.click(screen.getByRole('button', { name: 'Send to 2 Candidates' }));
+    userEvent.click(screen.getByRole('button', { name: 'Send to 2 candidates' }));
 
     expect(await screen.findByText('Failed to send emails')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send to 2 Candidates' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send to 2 candidates' })).toBeEnabled();
 });
 
 test('cannot send an empty subject', () => {
@@ -90,7 +91,7 @@ test('cannot send an empty subject', () => {
 
     userEvent.clear(screen.getByLabelText(/Subject/));
 
-    expect(screen.getByRole('button', { name: 'Send to 2 Candidates' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send to 2 candidates' })).toBeDisabled();
 });
 
 test('closing restores the default text for the next time', () => {

@@ -32,36 +32,36 @@ const renderFilters = () => {
     const onApplyFilters = vi.fn();
     const onReset = vi.fn();
     render(<CandidateFilters onApplyFilters={onApplyFilters} onReset={onReset} />);
-    userEvent.click(screen.getByText('Advanced Filters'));
+    userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     return { onApplyFilters, onReset };
 };
 
-test('Hide Flagged applies at once with the new value', () => {
+test('Hide possible duplicates applies at once with the new value', () => {
     const { onApplyFilters } = renderFilters();
 
-    userEvent.click(screen.getByRole('switch', { name: 'Hide Flagged' }));
+    userEvent.click(screen.getByRole('switch', { name: 'Hide possible duplicates' }));
 
     expect(onApplyFilters).toHaveBeenCalledWith({ exclude_flagged: true });
-    expect(screen.getByText('1 active')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters, 1 on' })).toBeInTheDocument();
 });
 
-test('Apply Filters sends the current sliders', () => {
+test('Apply filters sends the current sliders', () => {
     const { onApplyFilters } = renderFilters();
 
     const [minScore] = screen.getAllByRole('slider');
     fireEvent.change(minScore, { target: { value: 30 } });
-    userEvent.click(screen.getByRole('button', { name: /Apply Filters/ }));
+    userEvent.click(screen.getByRole('button', { name: /Apply filters/ }));
 
     expect(onApplyFilters).toHaveBeenLastCalledWith({ min_match_score: 30, exclude_flagged: false });
 });
 
-test('Clear All resets the filters and tells the page', () => {
+test('Clear filters resets the filters and tells the page', () => {
     const { onReset } = renderFilters();
 
-    userEvent.click(screen.getByRole('switch', { name: 'Hide Flagged' }));
-    userEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    userEvent.click(screen.getByRole('switch', { name: 'Hide possible duplicates' }));
+    userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
     expect(onReset).toHaveBeenCalled();
-    expect(screen.queryByText(/active$/)).not.toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Hide Flagged' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Hide possible duplicates' })).not.toBeChecked();
 });
