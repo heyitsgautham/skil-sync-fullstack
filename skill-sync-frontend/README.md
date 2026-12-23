@@ -35,8 +35,9 @@ Every API call reads its base URL from `src/services/apiConfig.js`, which reads 
 |---|---|
 | `src/App.jsx` | Routes, with `PrivateRoute` guarding the signed-in pages |
 | `src/pages/` | One component per screen, with role-specific profiles under `admin/`, `company/` and `student/` |
-| `src/pages/dashboard/`, `ranking/`, `resumeIntelligence/` | The hook and sections behind the three largest pages |
+| `src/pages/dashboard/`, `ranking/`, `resumeIntelligence/` | The hooks and sections behind the three largest pages |
+| `src/theme.js` | Every colour, type size and MUI default, the same for all three roles |
 | `src/testUtils/` | The fake backend and router helpers the page tests share |
-| `src/components/` | Shared UI such as `Layout`, `CollapsibleSection` and the candidate modals |
-| `src/services/` | `apiConfig.js`, the axios client in `api.js` and `authService.js` |
-| `src/tests/`, `**/__tests__/` | Vitest and Testing Library tests |
+| `src/components/` | Shared UI such as `Layout` and the candidate dialogs, with the smallest parts in `ui/` |
+| `src/services/` | `apiConfig.js`, the axios client in `api.js`, `authService.js`, and the shared wording for skills and application status |
+| `**/__tests__/` | Vitest and Testing Library tests |

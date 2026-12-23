@@ -17,7 +17,7 @@ export default defineConfig({
             include: ['src/**/*.{js,jsx}'],
             exclude: ['src/testUtils/**', 'src/**/__mocks__/**', 'src/**/*.test.{js,jsx}', 'src/index.jsx'],
             reporter: ['text', 'lcov'],
-            thresholds: { statements: 78, branches: 72, functions: 70, lines: 80 },
+            thresholds: { statements: 87, branches: 77, functions: 81, lines: 88 },
         },
     },
 });
