@@ -211,7 +211,7 @@ export default function useIntelligentRanking() {
         selectedIds,
         toggleSelected,
         toggleAll,
-        clearSelection: () => setSelectedIds(new Set()),
+        deselect: (ids) => setSelectedIds((previous) => new Set([...previous].filter((id) => !ids.includes(id)))),
         viewResume,
         exportCandidates,
         exporting,

@@ -241,7 +241,7 @@ const IntelligentRanking = () => {
                     selectedCandidates={draft.people}
                     internshipTitle={draft.internship?.title || 'Internship'}
                     internshipId={draft.internship?.id}
-                    onSendComplete={ranking.clearSelection}
+                    onSendComplete={ranking.deselect}
                 />
             )}
         </Layout>

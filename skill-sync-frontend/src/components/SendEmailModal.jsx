@@ -43,17 +43,23 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
 
             const data = await response.json();
 
-            if (response.ok) {
+            if (response.ok && data.emails_sent > 0) {
+                const failedIds = (data.details || [])
+                    .filter((detail) => detail.status !== 'sent')
+                    .map((detail) => detail.candidate_id);
                 setSendResult({
                     success: true,
                     data: data,
+                    failed: selectedCandidates.filter((c) => failedIds.includes(c.student_id)),
                 });
 
-                onSendComplete?.();
+                onSendComplete?.(selectedCandidates.map((c) => c.student_id).filter((id) => !failedIds.includes(id)));
             } else {
                 setSendResult({
                     success: false,
-                    error: data.detail || 'Failed to send emails',
+                    error: response.ok
+                        ? 'None of the emails went through. Try again in a minute.'
+                        : data.detail || 'Failed to send emails',
                 });
             }
         } catch (error) {
@@ -141,7 +147,7 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                         {sendResult.success
                             ? `Sent ${sendResult.data.emails_sent}.` +
                               (sendResult.data.failed_emails > 0
-                                  ? ` ${sendResult.data.failed_emails} did not go through.`
+                                  ? ` ${sendResult.data.failed_emails} did not go through: ${sendResult.failed.map((c) => c.displayName ?? c.candidate_name).join(', ')}. Anyone it missed stays selected.`
                                   : '')
                             : sendResult.error}
                     </Alert>

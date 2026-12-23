@@ -61,15 +61,42 @@ test('sends the edited subject and message to the selected students', async () =
     expect(onSendComplete).toHaveBeenCalledTimes(1);
 });
 
-test('reports partial failures', async () => {
+test('a partial failure names who was missed and keeps them for another try', async () => {
     fakeBackend([
-        ['post', '/candidate-emails/send-to-candidates', { emails_sent: 1, failed_emails: 1, message: 'ok' }],
+        [
+            'post',
+            '/candidate-emails/send-to-candidates',
+            {
+                emails_sent: 1,
+                failed_emails: 1,
+                details: [
+                    { candidate_id: 5, status: 'sent' },
+                    { candidate_id: 9, status: 'failed' },
+                ],
+            },
+        ],
     ]);
-    renderModal();
+    const onSendComplete = vi.fn();
+    renderModal({ onSendComplete });
 
     userEvent.click(screen.getByRole('button', { name: 'Send to 2 candidates' }));
 
-    expect(await screen.findByText('Sent 1. 1 did not go through.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Sent 1\. 1 did not go through: Ravi Kumar\./)).toBeInTheDocument();
+    expect(onSendComplete).toHaveBeenCalledWith([5]);
+});
+
+test('when no email goes through, the draft and the recipients stay for another try', async () => {
+    fakeBackend([
+        ['post', '/candidate-emails/send-to-candidates', { success: false, emails_sent: 0, failed_emails: 2 }],
+    ]);
+    const onSendComplete = vi.fn();
+    renderModal({ onSendComplete });
+
+    userEvent.click(screen.getByRole('button', { name: 'Send to 2 candidates' }));
+
+    expect(await screen.findByText(/^None of the emails went through/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send to 2 candidates' })).toBeEnabled();
+    expect(onSendComplete).not.toHaveBeenCalled();
 });
 
 test('shows the server error and lets the company try again', async () => {
