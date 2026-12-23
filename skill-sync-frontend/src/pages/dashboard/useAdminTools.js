@@ -35,14 +35,15 @@ export default function useAdminTools(role) {
             });
 
             if (!response.ok) {
-                throw new Error(await responseErrorMessage(response, 'Failed to recompute embeddings'));
+                throw new Error(await responseErrorMessage(response, 'Could not refresh matches'));
             }
 
             const data = await response.json();
             setRecomputeResult(data);
+            fetchSystemStatus();
             setSnackbar({
                 open: true,
-                message: `Successfully recomputed embeddings! ${data.resumes.recomputed + data.internships.recomputed} new embeddings generated.`,
+                message: `Matches refreshed. ${data.matches.recalculated} worked out.`,
                 severity: 'success',
             });
         } catch (error) {
@@ -72,13 +73,13 @@ export default function useAdminTools(role) {
             });
 
             if (!response.ok) {
-                throw new Error(await responseErrorMessage(response, 'Failed to clear ChromaDB'));
+                throw new Error(await responseErrorMessage(response, 'Could not clear the matching data'));
             }
 
             const data = await response.json();
             setSnackbar({
                 open: true,
-                message: `Successfully cleared ChromaDB! ${data.resumes_cleared} embeddings and ${data.matches_cleared} matches deleted.`,
+                message: `Matching data cleared. ${data.matches_cleared} matches deleted.`,
                 severity: 'success',
             });
 
@@ -111,13 +112,13 @@ export default function useAdminTools(role) {
             });
 
             if (!response.ok) {
-                throw new Error(await responseErrorMessage(response, 'Failed to start reindexing'));
+                throw new Error(await responseErrorMessage(response, 'Could not start reading resumes'));
             }
 
             const data = await response.json();
             setSnackbar({
                 open: true,
-                message: `Started reindexing ${data.total_files} student resumes. This will take 2-5 minutes. Check back soon!`,
+                message: `Reading ${data.total_files} resumes. This takes 2 to 5 minutes.`,
                 severity: 'info',
             });
 
@@ -127,8 +128,9 @@ export default function useAdminTools(role) {
                 setIsReindexing(false);
                 setSnackbar({
                     open: true,
-                    message: 'Reindexing completed! System status updated.',
-                    severity: 'success',
+                    message:
+                        'Resumes are still being read in the background. The numbers here are up to date as of now.',
+                    severity: 'info',
                 });
             }, 30000);
         } catch (error) {

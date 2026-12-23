@@ -19,39 +19,63 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const cardButton = (title) => {
-    // eslint-disable-next-line testing-library/no-node-access
-    const card = screen.getByRole('heading', { name: title }).closest('.MuiCard-root');
-    return within(card).getByRole('button');
-};
-
-test('students see their resume and recommendation cards', async () => {
+test('a student whose resume fails to load is told so, not asked to upload one', async () => {
     signIn(student);
-    fakeBackend([]);
+    fakeBackend([
+        ['get', '/resume/my-resumes', fail(500, 'Internal server error')],
+        ['get', '/internship/applications/my-applications', []],
+        ['get', '/internship/match', []],
+    ]);
     renderAt(<Dashboard />, '/dashboard');
 
-    expect(screen.getByText('Welcome back, Asha Raman!')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Resume Management' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'AI Recommendations' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Post Internship' })).not.toBeInTheDocument();
-
-    userEvent.click(cardButton('AI Recommendations'));
-    expect(screen.getByTestId('navigated-away')).toBeInTheDocument();
+    expect(await screen.findByText(/^Could not load your resume/)).toBeInTheDocument();
+    expect(screen.queryByText('Add your resume')).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing new right now.')).toBeInTheDocument();
 });
 
-test('companies see posting and ranking cards', () => {
+test('a new student is asked to add a resume first', async () => {
+    signIn(student);
+    fakeBackend([
+        ['get', '/resume/my-resumes', []],
+        ['get', '/internship/applications/my-applications', []],
+        ['get', '/internship/match', []],
+    ]);
+    renderAt(<Dashboard />, '/dashboard');
+
+    expect(await screen.findByRole('link', { name: 'Upload resume' })).toHaveAttribute('href', '/resume-intelligence');
+    expect(screen.getByText('Matches appear once you add a resume.')).toBeInTheDocument();
+});
+
+test('a company with nothing posted is sent to post its first internship', async () => {
     signIn(company);
-    const calls = fakeBackend([]);
+    fakeBackend([['get', '/profile/job-email-stats', { jobs: [] }]]);
     renderAt(<Dashboard />, '/dashboard');
 
-    expect(screen.getByRole('heading', { name: 'Post Internship' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Manage Listings' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'AI Candidate Ranking' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'User Management' })).not.toBeInTheDocument();
-    expect(calls).toEqual([]);
+    expect(await screen.findByText('No internships yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Post an internship' })).toHaveAttribute('href', '/internships/create');
 });
 
-test('admins load the system status and can recompute embeddings', async () => {
+test('a company overview that fails to load says why and tries again', async () => {
+    signIn(company);
+    let attempts = 0;
+    fakeBackend([
+        [
+            'get',
+            '/profile/job-email-stats',
+            () => {
+                attempts += 1;
+                return attempts === 1 ? fail(500, 'Database is down') : { jobs: [] };
+            },
+        ],
+    ]);
+    renderAt(<Dashboard />, '/dashboard');
+
+    expect(await screen.findByText('Database is down')).toBeInTheDocument();
+    userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No internships yet')).toBeInTheDocument();
+});
+
+test('admins load the system status and can refresh matches', async () => {
     signIn(admin);
     const calls = fakeBackend([
         ['get', '/admin/system-status', STATUS],
@@ -67,18 +91,17 @@ test('admins load the system status and can recompute embeddings', async () => {
     ]);
     renderAt(<Dashboard />, '/dashboard');
 
-    expect(screen.getByText('Welcome back, Admin!')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'User Management' })).toBeInTheDocument();
-    await waitFor(() => expect(calls.map((c) => c.path)).toContain('/admin/system-status'));
+    expect(await screen.findByText('2 of 12 resumes are not ready for matching')).toBeInTheDocument();
 
-    userEvent.click(screen.getByRole('button', { name: /Recompute Embeddings/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Refresh matches' }));
 
-    expect(await screen.findByText(/5 new embeddings generated/)).toBeInTheDocument();
-    expect(screen.getByText(/Resumes: 8 cached, 4 recomputed/)).toBeInTheDocument();
-    expect(screen.getByText(/Matches: 30 recalculated/)).toBeInTheDocument();
+    expect(await screen.findByText('Matches refreshed. 30 worked out.')).toBeInTheDocument();
+    expect(screen.getByText(/Resumes: 8 reused, 4 read again/)).toBeInTheDocument();
+    // The numbers above the tools are read again, so they match the result
+    expect(calls.filter((c) => c.path === '/admin/system-status')).toHaveLength(2);
 });
 
-test('a failed recompute shows the reason the API gave', async () => {
+test('a failed refresh shows the reason the API gave', async () => {
     signIn(admin);
     fakeBackend([
         ['get', '/admin/system-status', STATUS],
@@ -86,12 +109,12 @@ test('a failed recompute shows the reason the API gave', async () => {
     ]);
     renderAt(<Dashboard />, '/dashboard');
 
-    userEvent.click(screen.getByRole('button', { name: /Recompute Embeddings/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Refresh matches' }));
 
     expect(await screen.findByText('Error recomputing embeddings. Please try again.')).toBeInTheDocument();
 });
 
-test('clearing ChromaDB asks first, then reports what it deleted', async () => {
+test('clearing the matching data asks first, then reports what it deleted', async () => {
     signIn(admin);
     const calls = fakeBackend([
         ['get', '/admin/system-status', STATUS],
@@ -99,19 +122,19 @@ test('clearing ChromaDB asks first, then reports what it deleted', async () => {
     ]);
     renderAt(<Dashboard />, '/dashboard');
 
-    userEvent.click(screen.getByRole('button', { name: /Clear ChromaDB/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Clear data' }));
     const dialog = await screen.findByRole('dialog');
     userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(calls.map((c) => c.path)).not.toContain('/admin/clear-chromadb');
 
-    userEvent.click(screen.getByRole('button', { name: /Clear ChromaDB/ }));
-    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Yes, Delete Everything/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Clear data' }));
+    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Clear matching data' }));
 
-    expect(await screen.findByText(/12 embeddings and 40 matches deleted/)).toBeInTheDocument();
+    expect(await screen.findByText('Matching data cleared. 40 matches deleted.')).toBeInTheDocument();
 });
 
-test('re-indexing with no resume files on disk says so', async () => {
+test('reading every resume again with no resume files on disk says so', async () => {
     signIn(admin);
     fakeBackend([
         ['get', '/admin/system-status', STATUS],
@@ -119,13 +142,13 @@ test('re-indexing with no resume files on disk says so', async () => {
     ]);
     renderAt(<Dashboard />, '/dashboard');
 
-    userEvent.click(screen.getByRole('button', { name: /Re-index/ }));
-    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Start Re-indexing/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Read again' }));
+    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Read every resume' }));
 
     expect(await screen.findByText('No resume files found in directory. Please try again.')).toBeInTheDocument();
 });
 
-test('re-indexing starts, then refreshes the status 30 seconds later', async () => {
+test('reading every resume again starts, then refreshes the status 30 seconds later', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     signIn(admin);
     const calls = fakeBackend([
@@ -134,15 +157,15 @@ test('re-indexing starts, then refreshes the status 30 seconds later', async () 
     ]);
     renderAt(<Dashboard />, '/dashboard');
 
-    userEvent.click(screen.getByRole('button', { name: /Re-index/ }));
-    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Start Re-indexing/ }));
-    expect(await screen.findByText(/Started reindexing 7 student resumes/)).toBeInTheDocument();
+    userEvent.click(screen.getByRole('button', { name: 'Read again' }));
+    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Read every resume' }));
+    expect(await screen.findByText(/^Reading 7 resumes/)).toBeInTheDocument();
 
     const before = calls.filter((c) => c.path === '/admin/system-status').length;
     await act(async () => {
         vi.advanceTimersByTime(30000);
     });
 
-    expect(await screen.findByText('Reindexing completed! System status updated.')).toBeInTheDocument();
+    expect(await screen.findByText(/still being read in the background/)).toBeInTheDocument();
     expect(calls.filter((c) => c.path === '/admin/system-status').length).toBe(before + 1);
 });
