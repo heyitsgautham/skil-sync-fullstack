@@ -35,7 +35,6 @@ def rank_discovery(
             User.is_active == 1,  # Only show active students in rankings
         )
         .order_by(StudentInternshipMatch.base_similarity_score.desc())
-        .limit(limit)
         .all()
     )
 
