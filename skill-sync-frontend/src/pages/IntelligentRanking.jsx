@@ -38,7 +38,9 @@ const IntelligentRanking = () => {
 
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(25);
-    const [openId, setOpenId] = useState(null);
+    // The open detail belongs to one internship, so moving to another closes it
+    const [open, setOpen] = useState(null);
+    const openCandidate = (candidate) => setOpen(candidate && { id: candidate.candidate_id, internshipId: selectedId });
     const [flagged, setFlagged] = useState(null);
     // The email being written keeps the internship it was opened for, even if the page moves to another
     const [draft, setDraft] = useState(null);
@@ -47,7 +49,7 @@ const IntelligentRanking = () => {
     const totalPages = Math.max(1, Math.ceil(candidates.length / pageSize));
     const currentPage = Math.min(page, totalPages);
     const rows = candidates.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    const openIndex = candidates.findIndex((c) => c.candidate_id === openId);
+    const openIndex = open?.internshipId === selectedId ? candidates.findIndex((c) => c.candidate_id === open.id) : -1;
     const selectedCount = ranking.selectedIds.size;
 
     const listProps = {
@@ -58,7 +60,7 @@ const IntelligentRanking = () => {
         selectedIds: ranking.selectedIds,
         onToggle: ranking.toggleSelected,
         onToggleAll: ranking.toggleAll,
-        onOpen: (candidate) => setOpenId(candidate.candidate_id),
+        onOpen: openCandidate,
         onOpenFlag: setFlagged,
     };
 
@@ -216,8 +218,8 @@ const IntelligentRanking = () => {
                 total={candidates.length}
                 requiredSkills={ranking.requiredSkills}
                 anonymized={anonymized}
-                onClose={() => setOpenId(null)}
-                onMove={(step) => setOpenId(candidates[openIndex + step].candidate_id)}
+                onClose={() => setOpen(null)}
+                onMove={(step) => openCandidate(candidates[openIndex + step])}
                 onViewResume={ranking.viewResume}
                 onEmail={(candidate) => setDraft({ people: [candidate], internship: selected })}
                 onOpenFlag={setFlagged}

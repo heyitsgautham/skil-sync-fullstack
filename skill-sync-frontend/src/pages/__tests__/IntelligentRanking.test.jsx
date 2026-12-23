@@ -316,7 +316,7 @@ const WithBack = () => {
 test('an email draft keeps the internship it was opened for when the page moves to another', async () => {
     const calls = fakeBackend([
         ['get', '/internship/my-posts', POSTS],
-        ['post', '/filter/rank-candidates/1', ranking([candidate(1)])],
+        ['post', '/filter/rank-candidates/1', ranking([candidate(1), candidate(2)])],
         ['post', '/filter/rank-candidates/2', ranking([candidate(2)])],
         ['post', '/candidate-emails/send-to-candidates', { emails_sent: 1, failed_emails: 0 }],
     ]);
@@ -324,12 +324,14 @@ test('an email draft keeps the internship it was opened for when the page moves 
     await rankFor('Backend Intern');
     await screen.findByText('Candidate Name 1');
     await rankFor('Frontend Intern');
-    userEvent.click(await screen.findByRole('checkbox', { name: 'Select Candidate Name 2' }));
-    userEvent.click(screen.getByRole('button', { name: 'Email 1 candidate' }));
+    userEvent.click(await screen.findByRole('button', { name: 'Candidate Name 2' }));
+    userEvent.click(await screen.findByRole('button', { name: 'Email' }));
     await screen.findByRole('dialog', { name: 'Email 1 candidate' });
 
     userEvent.click(screen.getByText('Browser back'));
     await screen.findByText('Candidate Name 1');
+    // The detail panel behind the draft belonged to the other internship
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
     userEvent.click(screen.getByRole('button', { name: 'Send to 1 candidate' }));
 
     await screen.findByText('Sent 1.');
