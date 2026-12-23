@@ -40,7 +40,6 @@ test('lists the recipients and prefills a subject naming the internship', () => 
 });
 
 test('sends the edited subject and message to the selected students', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     const calls = fakeBackend([
         ['post', '/candidate-emails/send-to-candidates', { emails_sent: 2, failed_emails: 0, message: 'ok' }],
     ]);
@@ -59,9 +58,7 @@ test('sends the edited subject and message to the selected students', async () =
     expect(body.message).toMatch(/selected for the next round/);
     expect(screen.queryByRole('button', { name: /Send to/ })).not.toBeInTheDocument();
 
-    vi.advanceTimersByTime(2000);
-    expect(onSendComplete).toHaveBeenCalledWith(expect.objectContaining({ emails_sent: 2 }));
-    vi.useRealTimers();
+    expect(onSendComplete).toHaveBeenCalledTimes(1);
 });
 
 test('reports partial failures', async () => {

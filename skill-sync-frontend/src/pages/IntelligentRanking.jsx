@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
 import {
     Alert,
@@ -38,18 +38,19 @@ const IntelligentRanking = () => {
 
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(25);
-    // The open detail belongs to one internship, so moving to another closes it
-    const [open, setOpen] = useState(null);
-    const openCandidate = (candidate) => setOpen(candidate && { id: candidate.candidate_id, internshipId: selectedId });
+    const [openId, setOpenId] = useState(null);
     const [flagged, setFlagged] = useState(null);
     // The email being written keeps the internship it was opened for, even if the page moves to another
     const [draft, setDraft] = useState(null);
     const [exportAnchor, setExportAnchor] = useState(null);
 
+    // Leaving an internship closes the detail, so Back and Forward never bring it up over an email draft
+    useEffect(() => setOpenId(null), [selectedId]);
+
     const totalPages = Math.max(1, Math.ceil(candidates.length / pageSize));
     const currentPage = Math.min(page, totalPages);
     const rows = candidates.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    const openIndex = open?.internshipId === selectedId ? candidates.findIndex((c) => c.candidate_id === open.id) : -1;
+    const openIndex = candidates.findIndex((c) => c.candidate_id === openId);
     const selectedCount = ranking.selectedIds.size;
 
     const listProps = {
@@ -60,7 +61,7 @@ const IntelligentRanking = () => {
         selectedIds: ranking.selectedIds,
         onToggle: ranking.toggleSelected,
         onToggleAll: ranking.toggleAll,
-        onOpen: openCandidate,
+        onOpen: (candidate) => setOpenId(candidate.candidate_id),
         onOpenFlag: setFlagged,
     };
 
@@ -218,8 +219,8 @@ const IntelligentRanking = () => {
                 total={candidates.length}
                 requiredSkills={ranking.requiredSkills}
                 anonymized={anonymized}
-                onClose={() => setOpen(null)}
-                onMove={(step) => openCandidate(candidates[openIndex + step])}
+                onClose={() => setOpenId(null)}
+                onMove={(step) => setOpenId(candidates[openIndex + step].candidate_id)}
                 onViewResume={ranking.viewResume}
                 onEmail={(candidate) => setDraft({ people: [candidate], internship: selected })}
                 onOpenFlag={setFlagged}
@@ -240,10 +241,7 @@ const IntelligentRanking = () => {
                     selectedCandidates={draft.people}
                     internshipTitle={draft.internship?.title || 'Internship'}
                     internshipId={draft.internship?.id}
-                    onSendComplete={() => {
-                        ranking.clearSelection();
-                        setDraft(null);
-                    }}
+                    onSendComplete={ranking.clearSelection}
                 />
             )}
         </Layout>

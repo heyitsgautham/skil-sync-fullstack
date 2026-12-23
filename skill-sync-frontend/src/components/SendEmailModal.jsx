@@ -49,12 +49,7 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                     data: data,
                 });
 
-                // Call the callback after successful send
-                if (onSendComplete) {
-                    setTimeout(() => {
-                        onSendComplete(data);
-                    }, 2000);
-                }
+                onSendComplete?.();
             } else {
                 setSendResult({
                     success: false,

@@ -308,6 +308,9 @@ const WithBack = () => {
             <button type="button" onClick={() => navigate(-1)}>
                 Browser back
             </button>
+            <button type="button" onClick={() => navigate(1)}>
+                Browser forward
+            </button>
             <IntelligentRanking />
         </>
     );
@@ -332,9 +335,15 @@ test('an email draft keeps the internship it was opened for when the page moves 
     await screen.findByText('Candidate Name 1');
     // The detail panel behind the draft belonged to the other internship
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    userEvent.click(screen.getByText('Browser forward'));
+    await waitFor(() => expect(screen.queryByText('Candidate Name 1')).not.toBeInTheDocument());
+    await screen.findAllByText('Candidate Name 2');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
     userEvent.click(screen.getByRole('button', { name: 'Send to 1 candidate' }));
 
+    // The result stays until it is closed, so nothing can close the next draft later
     await screen.findByText('Sent 1.');
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
     const { body } = calls.find((c) => c.path === '/candidate-emails/send-to-candidates');
     expect(body).toMatchObject({ internship_id: 2, candidate_ids: [2] });
     expect(body.subject).toMatch(/Frontend Intern$/);
