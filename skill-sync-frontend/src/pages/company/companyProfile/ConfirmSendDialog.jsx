@@ -1,47 +1,32 @@
-// Confirms sending the candidate report email before it goes out.
-import { Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions } from '@mui/material';
+import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 
+/** Confirms sending the candidate report before it goes out. */
 const ConfirmSendDialog = ({
     confirmDialog,
     setConfirmDialog,
-    matchFilters,
     handleSendEmail,
     getSelectedJobStats,
     getFilteredCandidateCount,
+    mailingEmail,
 }) => (
-    <Dialog open={confirmDialog} onClose={() => setConfirmDialog(false)}>
-        <DialogTitle>Confirm Email Send</DialogTitle>
+    <Dialog
+        open={confirmDialog}
+        onClose={() => setConfirmDialog(false)}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="send-report-title"
+    >
+        <DialogTitle id="send-report-title">Send this report?</DialogTitle>
         <DialogContent>
-            <DialogContentText component="div">
-                Are you sure you want to send the applicant summary email for{' '}
-                <strong>{getSelectedJobStats()?.internship_title}</strong>?
-                <br />
-                <br />
-                <strong>Selected Categories:</strong>
-                <ul style={{ marginTop: '8px', marginBottom: '8px' }}>
-                    {matchFilters.greatMatches && (
-                        <li>Great Matches (≥80%): {getSelectedJobStats()?.great_matches || 0} candidates</li>
-                    )}
-                    {matchFilters.goodMatches && (
-                        <li>Good Matches (60-79%): {getSelectedJobStats()?.good_matches || 0} candidates</li>
-                    )}
-                    {matchFilters.otherMatches && (
-                        <li>Other Matches (&lt;60%): {getSelectedJobStats()?.bad_matches || 0} candidates</li>
-                    )}
-                </ul>
-                <br />
-                The email will include:
-                <ul>
-                    <li>CSV export of {getFilteredCandidateCount()} candidates</li>
-                    <li>Excel export of {getFilteredCandidateCount()} candidates</li>
-                    <li>Match statistics breakdown</li>
-                </ul>
+            <DialogContentText>
+                {getFilteredCandidateCount()} candidates for {getSelectedJobStats()?.internship_title}, as CSV and Excel
+                files{mailingEmail && <>, to {mailingEmail}</>}.
             </DialogContentText>
         </DialogContent>
         <DialogActions>
             <Button onClick={() => setConfirmDialog(false)}>Cancel</Button>
             <Button onClick={handleSendEmail} variant="contained" autoFocus>
-                Send Email
+                Send report
             </Button>
         </DialogActions>
     </Dialog>

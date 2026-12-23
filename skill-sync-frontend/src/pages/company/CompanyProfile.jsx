@@ -1,31 +1,13 @@
-/**
- * Company Profile Page - Feature 7
- * Allows companies to view and edit their profile information
- * Includes "Send Email" button with job selection dropdown
- */
-
-import { useState, useEffect, useCallback } from 'react';
-import {
-    Box,
-    Card,
-    CardContent,
-    Button,
-    Typography,
-    Avatar,
-    Snackbar,
-    Alert,
-    CircularProgress,
-    Divider,
-} from '@mui/material';
-import { Save as SaveIcon, Edit as EditIcon } from '@mui/icons-material';
-import Layout from '../../components/Layout';
-import authService from '../../services/authService';
+import { useCallback, useEffect, useState } from 'react';
+import ProfileFrame from '../../components/ProfileFrame';
 import { API_BASE_URL } from '../../services/apiConfig';
-import CompanyProfileFields from './companyProfile/CompanyProfileFields';
-import JobEmailSection from './companyProfile/JobEmailSection';
-import ConfirmSendDialog from './companyProfile/ConfirmSendDialog';
 import { responseErrorMessage } from '../../services/apiErrors';
+import authService from '../../services/authService';
+import CompanyProfileFields from './companyProfile/CompanyProfileFields';
+import ConfirmSendDialog from './companyProfile/ConfirmSendDialog';
+import JobEmailSection from './companyProfile/JobEmailSection';
 
+/** A company's details, and the candidate report it can email to itself. */
 const CompanyProfile = () => {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -41,7 +23,6 @@ const CompanyProfile = () => {
 
     // Match quality filter state
     const [matchFilters, setMatchFilters] = useState({
-        all: true,
         greatMatches: true,
         goodMatches: true,
         otherMatches: true,
@@ -92,7 +73,7 @@ const CompanyProfile = () => {
         } catch (error) {
             setSnackbar({
                 open: true,
-                message: `Error: ${error.message}`,
+                message: error.message,
                 severity: 'error',
             });
         } finally {
@@ -157,13 +138,13 @@ const CompanyProfile = () => {
             setEditing(false);
             setSnackbar({
                 open: true,
-                message: 'Profile updated successfully!',
+                message: 'Profile saved',
                 severity: 'success',
             });
         } catch (error) {
             setSnackbar({
                 open: true,
-                message: `Error: ${error.message}`,
+                message: error.message,
                 severity: 'error',
             });
         } finally {
@@ -187,7 +168,7 @@ const CompanyProfile = () => {
         if (!selectedJob) {
             setSnackbar({
                 open: true,
-                message: 'Please select a job position',
+                message: 'Pick an internship first',
                 severity: 'warning',
             });
             return;
@@ -224,14 +205,13 @@ const CompanyProfile = () => {
             const data = await response.json();
             setSnackbar({
                 open: true,
-                message: `Email sent successfully! ${data.total_applicants} applicants included.`,
+                message: `Report sent with ${data.total_applicants} candidates`,
                 severity: 'success',
             });
             setSelectedJob('');
 
             // Reset filters to default (all selected)
             setMatchFilters({
-                all: true,
                 greatMatches: true,
                 goodMatches: true,
                 otherMatches: true,
@@ -239,7 +219,7 @@ const CompanyProfile = () => {
         } catch (error) {
             setSnackbar({
                 open: true,
-                message: `Error: ${error.message}`,
+                message: error.message,
                 severity: 'error',
             });
         } finally {
@@ -247,38 +227,12 @@ const CompanyProfile = () => {
         }
     };
 
-    const getInitials = (name) => {
-        if (!name) return '?';
-        return name.charAt(0).toUpperCase();
-    };
-
     const getSelectedJobStats = () => {
         return jobStats.find((job) => job.internship_id === parseInt(selectedJob));
     };
 
     const handleFilterChange = (filterName) => {
-        if (filterName === 'all') {
-            // Toggle all filters
-            const newValue = !matchFilters.all;
-            setMatchFilters({
-                all: newValue,
-                greatMatches: newValue,
-                goodMatches: newValue,
-                otherMatches: newValue,
-            });
-        } else {
-            // Update individual filter
-            const newFilters = {
-                ...matchFilters,
-                [filterName]: !matchFilters[filterName],
-            };
-
-            // Check if all individual filters are selected
-            const allIndividualSelected = newFilters.greatMatches && newFilters.goodMatches && newFilters.otherMatches;
-
-            newFilters.all = allIndividualSelected;
-            setMatchFilters(newFilters);
-        }
+        setMatchFilters({ ...matchFilters, [filterName]: !matchFilters[filterName] });
     };
 
     const getFilteredCandidateCount = () => {
@@ -294,116 +248,43 @@ const CompanyProfile = () => {
         return count;
     };
 
-    if (loading) {
-        return (
-            <Layout>
-                <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
-                    <CircularProgress />
-                </Box>
-            </Layout>
-        );
-    }
-
     return (
-        <Layout>
-            <Box sx={{ p: 3 }}>
-                <Card elevation={0} sx={{ maxWidth: 1000, margin: '0 auto', borderRadius: 2 }}>
-                    <CardContent sx={{ p: 4 }}>
-                        {/* Header */}
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                            <Typography variant="h4" component="h1">
-                                Company Profile
-                            </Typography>
-                            {!editing ? (
-                                <Button variant="contained" startIcon={<EditIcon />} onClick={() => setEditing(true)}>
-                                    Edit Profile
-                                </Button>
-                            ) : (
-                                <Box sx={{ display: 'flex', gap: 1 }}>
-                                    <Button variant="outlined" onClick={handleCancel} disabled={saving}>
-                                        Cancel
-                                    </Button>
-                                    <Button
-                                        variant="contained"
-                                        startIcon={<SaveIcon />}
-                                        onClick={handleSave}
-                                        disabled={saving}
-                                    >
-                                        {saving ? 'Saving...' : 'Save'}
-                                    </Button>
-                                </Box>
-                            )}
-                        </Box>
-
-                        <Divider sx={{ mb: 3 }} />
-
-                        {/* Avatar and Company Name */}
-                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 4 }}>
-                            <Avatar
-                                sx={{
-                                    width: 100,
-                                    height: 100,
-                                    fontSize: 40,
-                                    bgcolor: 'secondary.main',
-                                    mr: 3,
-                                }}
-                            >
-                                {getInitials(profile?.company_name)}
-                            </Avatar>
-                            <Box>
-                                <Typography variant="h5" gutterBottom sx={{ fontWeight: 600 }}>
-                                    {profile?.company_name || 'Company'}
-                                </Typography>
-                                <Typography variant="body2" color="text.secondary">
-                                    Company Account
-                                </Typography>
-                            </Box>
-                        </Box>
-
-                        <CompanyProfileFields editing={editing} formData={formData} setFormData={setFormData} />
-
-                        <Divider sx={{ my: 4 }} />
-
-                        <JobEmailSection
-                            jobStats={jobStats}
-                            selectedJob={selectedJob}
-                            setSelectedJob={setSelectedJob}
-                            sendingEmail={sendingEmail}
-                            setConfirmDialog={setConfirmDialog}
-                            matchFilters={matchFilters}
-                            getSelectedJobStats={getSelectedJobStats}
-                            handleFilterChange={handleFilterChange}
-                            getFilteredCandidateCount={getFilteredCandidateCount}
-                        />
-                    </CardContent>
-                </Card>
-
-                <ConfirmSendDialog
-                    confirmDialog={confirmDialog}
-                    setConfirmDialog={setConfirmDialog}
-                    matchFilters={matchFilters}
-                    handleSendEmail={handleSendEmail}
-                    getSelectedJobStats={getSelectedJobStats}
-                    getFilteredCandidateCount={getFilteredCandidateCount}
-                />
-
-                {/* Snackbar for notifications */}
-                <Snackbar
-                    open={snackbar.open}
-                    autoHideDuration={6000}
-                    onClose={() => setSnackbar({ ...snackbar, open: false })}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                >
-                    <Alert
-                        onClose={() => setSnackbar({ ...snackbar, open: false })}
-                        severity={snackbar.severity}
-                        sx={{ width: '100%' }}
-                    >
-                        {snackbar.message}
-                    </Alert>
-                </Snackbar>
-            </Box>
-        </Layout>
+        <ProfileFrame
+            title="Company profile"
+            loading={loading}
+            editing={editing}
+            saving={saving}
+            onEdit={() => setEditing(true)}
+            onCancel={handleCancel}
+            onSave={handleSave}
+            notice={snackbar}
+            onCloseNotice={() => setSnackbar({ ...snackbar, open: false })}
+            after={
+                <>
+                    <JobEmailSection
+                        jobStats={jobStats}
+                        selectedJob={selectedJob}
+                        setSelectedJob={setSelectedJob}
+                        sendingEmail={sendingEmail}
+                        setConfirmDialog={setConfirmDialog}
+                        matchFilters={matchFilters}
+                        getSelectedJobStats={getSelectedJobStats}
+                        handleFilterChange={handleFilterChange}
+                        getFilteredCandidateCount={getFilteredCandidateCount}
+                    />
+                    <ConfirmSendDialog
+                        confirmDialog={confirmDialog}
+                        setConfirmDialog={setConfirmDialog}
+                        handleSendEmail={handleSendEmail}
+                        getSelectedJobStats={getSelectedJobStats}
+                        getFilteredCandidateCount={getFilteredCandidateCount}
+                        mailingEmail={profile?.mailing_email || profile?.email}
+                    />
+                </>
+            }
+        >
+            <CompanyProfileFields editing={editing} formData={formData} setFormData={setFormData} />
+        </ProfileFrame>
     );
 };
 

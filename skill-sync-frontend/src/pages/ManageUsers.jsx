@@ -1,22 +1,14 @@
 import { useEffect, useState } from 'react';
-import {
-    Container,
-    Box,
-    Typography,
-    Paper,
-    CircularProgress,
-    Alert,
-    Chip,
-    TextField,
-    InputAdornment,
-    Snackbar,
-} from '@mui/material';
-import { ManageAccounts as ManageAccountsIcon, Search as SearchIcon } from '@mui/icons-material';
+import SearchIcon from '@mui/icons-material/Search';
+import { Alert, Button, InputAdornment, TextField, Typography } from '@mui/material';
 import Layout from '../components/Layout';
+import Notice from '../components/ui/Notice';
+import PageHeader from '../components/ui/PageHeader';
+import RowsSkeleton from '../components/ui/RowsSkeleton';
 import api from '../services/api';
-import UsersTable from './manageUsers/UsersTable';
-import EditUserDialog from './manageUsers/EditUserDialog';
 import DeleteUserDialog from './manageUsers/DeleteUserDialog';
+import EditUserDialog from './manageUsers/EditUserDialog';
+import UsersTable from './manageUsers/UsersTable';
 
 const ManageUsers = () => {
     const [users, setUsers] = useState([]);
@@ -65,7 +57,7 @@ const ManageUsers = () => {
             setError('');
         } catch (err) {
             console.error('Error fetching users:', err);
-            setError('Failed to load users. Please ensure you have admin privileges.');
+            setError(err.response?.data?.detail || 'Could not load users');
         } finally {
             setLoading(false);
         }
@@ -96,7 +88,7 @@ const ManageUsers = () => {
             await api.put(`/auth/users/${selectedUser.id}`, updateData);
             setSnackbar({
                 open: true,
-                message: 'User updated successfully',
+                message: 'User saved',
                 severity: 'success',
             });
             setEditDialogOpen(false);
@@ -116,7 +108,7 @@ const ManageUsers = () => {
             await api.delete(`/auth/users/${selectedUser.id}`);
             setSnackbar({
                 open: true,
-                message: 'User deleted successfully',
+                message: 'User deleted',
                 severity: 'success',
             });
             setDeleteDialogOpen(false);
@@ -150,162 +142,82 @@ const ManageUsers = () => {
 
         // Cannot delete yourself
         if (user.id === currentUserId) {
-            return { allowed: false, reason: 'Cannot delete your own account' };
+            return { allowed: false, reason: "You can't delete your own account" };
         }
 
         // Cannot delete last admin
         if (user.role === 'admin' && getAdminCount() <= 1) {
-            return { allowed: false, reason: 'Cannot delete the last administrator' };
+            return { allowed: false, reason: "You can't delete the last admin" };
         }
 
         return { allowed: true, reason: '' };
     };
 
-    if (loading) {
-        return (
-            <Layout>
-                <Container maxWidth="lg">
-                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-                        <CircularProgress size={60} />
-                    </Box>
-                </Container>
-            </Layout>
-        );
-    }
-
     return (
         <Layout>
-            <Container maxWidth="lg">
-                <Paper
-                    elevation={0}
-                    sx={{
-                        p: 4,
-                        mb: 4,
-                        borderRadius: 4,
-                        background: 'rgba(255, 255, 255, 0.95)',
-                        backdropFilter: 'blur(20px)',
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
-                    }}
+            <PageHeader title="Users" />
+            {error && (
+                <Alert
+                    severity="error"
+                    action={
+                        <Button color="inherit" size="small" onClick={fetchUsers}>
+                            Try again
+                        </Button>
+                    }
+                    sx={{ mb: 2 }}
                 >
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: 2,
-                            mb: 3,
-                        }}
-                    >
-                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                            <Box
-                                sx={{
-                                    width: 64,
-                                    height: 64,
-                                    borderRadius: 3,
-                                    background: 'linear-gradient(135deg,#d32f2f 0%, #d32f2fdd 100%)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    mr: 3,
-                                    boxShadow: '0 8px 24px rgba(211, 47, 47         , 0.3)',
-                                }}
-                            >
-                                <ManageAccountsIcon sx={{ fontSize: 36, color: 'white' }} />
-                            </Box>
-                            <Box>
-                                <Typography
-                                    variant="h4"
-                                    sx={{
-                                        fontWeight: 800,
-                                        color: '#1a1a1a',
-                                        letterSpacing: '-0.5px',
-                                    }}
-                                >
-                                    User Management
-                                </Typography>
-                                <Typography variant="body1" color="text.secondary">
-                                    Manage all users in the system
-                                </Typography>
-                            </Box>
-                        </Box>
-                        <Chip
-                            label={`${filteredUsers.length} Users`}
-                            sx={{
-                                background:
-                                    'linear-gradient(135deg, rgba(102, 126, 234, 0.15) 0%, rgba(118, 75, 162, 0.15) 100%)',
-                                border: '1px solid rgba(102, 126, 234, 0.3)',
-                                color: '#667eea',
-                                fontWeight: 700,
-                                fontSize: '1rem',
-                                height: '40px',
-                            }}
-                        />
-                    </Box>
-
-                    {error && (
-                        <Alert severity="warning" sx={{ mb: 3, borderRadius: 2 }}>
-                            {error}
-                        </Alert>
-                    )}
-
+                    {error}
+                </Alert>
+            )}
+            {loading ? (
+                <RowsSkeleton rows={8} height={44} />
+            ) : (
+                <>
                     <TextField
                         fullWidth
-                        placeholder="Search by name, email, or role..."
+                        size="small"
+                        type="search"
+                        placeholder="Search by name, email or role"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        InputProps={{
-                            startAdornment: (
-                                <InputAdornment position="start">
-                                    <SearchIcon sx={{ color: '#667eea' }} />
-                                </InputAdornment>
-                            ),
-                        }}
-                        sx={{
-                            mb: 3,
-                            '& .MuiOutlinedInput-root': {
-                                borderRadius: 2,
-                                backgroundColor: 'rgba(102, 126, 234, 0.05)',
+                        sx={{ maxWidth: 460, mb: 2 }}
+                        slotProps={{
+                            htmlInput: { 'aria-label': 'Search users' },
+                            input: {
+                                startAdornment: (
+                                    <InputAdornment position="start">
+                                        <SearchIcon fontSize="small" />
+                                    </InputAdornment>
+                                ),
                             },
                         }}
                     />
-                </Paper>
-
-                <UsersTable
-                    filteredUsers={filteredUsers}
-                    handleEditClick={handleEditClick}
-                    handleDeleteClick={handleDeleteClick}
-                    canDeleteUser={canDeleteUser}
-                />
-
-                <EditUserDialog
-                    editDialogOpen={editDialogOpen}
-                    setEditDialogOpen={setEditDialogOpen}
-                    selectedUser={selectedUser}
-                    editFormData={editFormData}
-                    setEditFormData={setEditFormData}
-                    handleEditSubmit={handleEditSubmit}
-                />
-
-                <DeleteUserDialog
-                    deleteDialogOpen={deleteDialogOpen}
-                    setDeleteDialogOpen={setDeleteDialogOpen}
-                    selectedUser={selectedUser}
-                    handleDeleteConfirm={handleDeleteConfirm}
-                />
-
-                {/* Snackbar for notifications */}
-                <Snackbar
-                    open={snackbar.open}
-                    autoHideDuration={6000}
-                    onClose={handleCloseSnackbar}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                >
-                    <Alert onClose={handleCloseSnackbar} severity={snackbar.severity} sx={{ width: '100%' }}>
-                        {snackbar.message}
-                    </Alert>
-                </Snackbar>
-            </Container>
+                    <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1 }}>
+                        {filteredUsers.length} {filteredUsers.length === 1 ? 'user' : 'users'}
+                    </Typography>
+                    <UsersTable
+                        filteredUsers={filteredUsers}
+                        handleEditClick={handleEditClick}
+                        handleDeleteClick={handleDeleteClick}
+                        canDeleteUser={canDeleteUser}
+                    />
+                </>
+            )}
+            <EditUserDialog
+                editDialogOpen={editDialogOpen}
+                setEditDialogOpen={setEditDialogOpen}
+                selectedUser={selectedUser}
+                editFormData={editFormData}
+                setEditFormData={setEditFormData}
+                handleEditSubmit={handleEditSubmit}
+            />
+            <DeleteUserDialog
+                deleteDialogOpen={deleteDialogOpen}
+                setDeleteDialogOpen={setDeleteDialogOpen}
+                selectedUser={selectedUser}
+                handleDeleteConfirm={handleDeleteConfirm}
+            />
+            <Notice {...snackbar} onClose={handleCloseSnackbar} />
         </Layout>
     );
 };

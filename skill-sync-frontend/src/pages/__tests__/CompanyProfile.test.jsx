@@ -39,7 +39,7 @@ beforeEach(() => {
 const field = (label) => screen.getByLabelText(label);
 
 const pickJob = async () => {
-    userEvent.click(screen.getByRole('combobox', { name: 'Select Job Position' }));
+    userEvent.click(screen.getByRole('combobox', { name: 'Internship' }));
     userEvent.click(await screen.findByRole('option', { name: /Data Intern/ }));
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
 };
@@ -52,9 +52,9 @@ test('shows the saved profile read-only, with the login email as the default mai
     renderAt(<CompanyProfile />, '/company/profile');
 
     expect(await screen.findByDisplayValue('Acme Labs')).toBeDisabled();
-    expect(field('HR Contact Name')).toHaveValue('Priya');
-    expect(field('Mailing Email')).toHaveValue('hr@acme.test');
-    expect(field('Phone Number')).toHaveValue('98765 43210');
+    expect(field('Contact person')).toHaveValue('Priya');
+    expect(field('Email for reports')).toHaveValue('hr@acme.test');
+    expect(field('Phone')).toHaveValue('98765 43210');
 });
 
 test('editing and saving sends the form as a profile update', async () => {
@@ -65,12 +65,12 @@ test('editing and saving sends the form as a profile update', async () => {
     ]);
     renderAt(<CompanyProfile />, '/company/profile');
 
-    userEvent.click(await screen.findByRole('button', { name: /Edit Profile/ }));
-    userEvent.clear(field('HR Contact Name'));
-    userEvent.paste(field('HR Contact Name'), 'Ravi');
-    userEvent.click(screen.getByRole('button', { name: /Save/ }));
+    userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    userEvent.clear(field('Contact person'));
+    userEvent.paste(field('Contact person'), 'Ravi');
+    userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Profile updated successfully!')).toBeInTheDocument();
+    expect(await screen.findByText('Profile saved')).toBeInTheDocument();
     const update = calls.find((c) => c.method === 'put');
     expect(update.body).toEqual({
         full_name: 'Acme Labs',
@@ -80,10 +80,10 @@ test('editing and saving sends the form as a profile update', async () => {
         phone: '98765 43210',
         phone_visible: true,
     });
-    expect(field('HR Contact Name')).toBeDisabled();
+    expect(field('Contact person')).toBeDisabled();
 });
 
-test('a new company name shows in the top bar right after saving', async () => {
+test('a new company name shows in the sidebar right after saving', async () => {
     fakeBackend([
         ['get', '/profile/me', PROFILE],
         ['get', '/profile/job-email-stats', STATS],
@@ -91,12 +91,12 @@ test('a new company name shows in the top bar right after saving', async () => {
     ]);
     renderAt(<CompanyProfile />, '/company/profile');
 
-    userEvent.click(await screen.findByRole('button', { name: /Edit Profile/ }));
-    userEvent.clear(screen.getByLabelText('Company Name'));
-    userEvent.paste(screen.getByLabelText('Company Name'), 'Acme Robotics');
-    userEvent.click(screen.getByRole('button', { name: /Save/ }));
+    userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    userEvent.clear(screen.getByLabelText('Company name'));
+    userEvent.paste(screen.getByLabelText('Company name'), 'Acme Robotics');
+    userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Profile updated successfully!')).toBeInTheDocument();
+    expect(await screen.findByText('Profile saved')).toBeInTheDocument();
     expect(screen.queryByText('Acme Labs')).not.toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('user')).full_name).toBe('Acme Robotics');
 });
@@ -109,11 +109,11 @@ test('a failed save keeps the form open and reports the error', async () => {
     ]);
     renderAt(<CompanyProfile />, '/company/profile');
 
-    userEvent.click(await screen.findByRole('button', { name: /Edit Profile/ }));
-    userEvent.click(screen.getByRole('button', { name: /Save/ }));
+    userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText(/^Error:/)).toBeInTheDocument();
-    expect(field('HR Contact Name')).toBeEnabled();
+    expect(await screen.findByText('value is not a valid email address')).toBeInTheDocument();
+    expect(field('Contact person')).toBeEnabled();
 });
 
 test('sends the report email for the chosen job with only the ticked match buckets', async () => {
@@ -126,21 +126,19 @@ test('sends the report email for the chosen job with only the ticked match bucke
     await screen.findByDisplayValue('Acme Labs');
 
     await pickJob();
-    userEvent.click(screen.getByRole('checkbox', { name: /ALL/ }));
-    userEvent.click(screen.getByRole('checkbox', { name: /GREAT MATCHES/ }));
-    userEvent.click(screen.getByRole('checkbox', { name: /GOOD MATCHES/ }));
-    userEvent.click(screen.getByRole('button', { name: /Send Email/ }));
+    expect(screen.getByRole('checkbox', { name: 'Strong matches, 80% and up, 3' })).toBeChecked();
+    userEvent.click(screen.getByRole('checkbox', { name: /^Everyone else/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Send report on 8' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/Great Matches/)).toBeInTheDocument();
-    expect(within(dialog).queryByText(/Other Matches/)).not.toBeInTheDocument();
-    userEvent.click(within(dialog).getByRole('button', { name: /Send Email/ }));
+    expect(within(dialog).getByText(/^8 candidates for Data Intern.*to hr@acme\.test/)).toBeInTheDocument();
+    userEvent.click(within(dialog).getByRole('button', { name: /^Send report/ }));
 
-    expect(await screen.findByText('Email sent successfully! 8 applicants included.')).toBeInTheDocument();
+    expect(await screen.findByText('Report sent with 8 candidates')).toBeInTheDocument();
     const send = calls.find((c) => c.method === 'post');
     expect(send.url).toMatch(/\/profile\/send-job-email\/7\?filters=great&filters=good$/);
     // The form resets to no job, so the send button waits for the next choice.
-    await waitFor(() => expect(screen.getByRole('button', { name: /Send Email/ })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Send report/ })).toBeDisabled());
 });
 
 test('a refused report email says why, such as no candidates in the chosen buckets', async () => {
@@ -157,11 +155,11 @@ test('a refused report email says why, such as no candidates in the chosen bucke
     await screen.findByDisplayValue('Acme Labs');
 
     await pickJob();
-    userEvent.click(screen.getByRole('button', { name: /Send Email/ }));
-    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Send Email/ }));
+    userEvent.click(screen.getByRole('button', { name: /^Send report/ }));
+    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Send report/ }));
 
     expect(
-        await screen.findByText('Error: No candidates found matching the selected filters: great, good, other'),
+        await screen.findByText('No candidates found matching the selected filters: great, good, other'),
     ).toBeInTheDocument();
 });
 
@@ -173,7 +171,7 @@ test('the send button stays disabled until a job is chosen', async () => {
     renderAt(<CompanyProfile />, '/company/profile');
     await screen.findByDisplayValue('Acme Labs');
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /Send Email/ })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Send report/ })).toBeDisabled());
     await pickJob();
-    expect(screen.getByRole('button', { name: /Send Email/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Send report/ })).toBeEnabled();
 });

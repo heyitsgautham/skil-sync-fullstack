@@ -1,62 +1,27 @@
-// The location, duration and stipend fields of the post-internship form.
-import { TextField } from '@mui/material';
+import { Box, TextField } from '@mui/material';
 
+const FIELDS = [
+    { name: 'location', label: 'Location', placeholder: 'Remote' },
+    { name: 'duration', label: 'Duration', placeholder: '6 months' },
+    { name: 'stipend', label: 'Stipend', placeholder: '₹40,000/month' },
+];
+
+/** The location, duration and stipend fields of the posting form. */
 const PostingLogisticsFields = ({ formData, handleChange, loading }) => (
-    <>
-        <TextField
-            margin="normal"
-            fullWidth
-            id="location"
-            label="Location"
-            name="location"
-            value={formData.location}
-            onChange={handleChange}
-            disabled={loading}
-            placeholder="e.g., Remote, New York, Hybrid"
-            sx={{
-                '& .MuiOutlinedInput-root': {
-                    borderRadius: 2,
-                    backgroundColor: 'rgba(17, 153, 142, 0.05)',
-                },
-            }}
-        />
-
-        <TextField
-            margin="normal"
-            fullWidth
-            id="duration"
-            label="Duration"
-            name="duration"
-            value={formData.duration}
-            onChange={handleChange}
-            disabled={loading}
-            placeholder="e.g., 3 months, 6 months"
-            sx={{
-                '& .MuiOutlinedInput-root': {
-                    borderRadius: 2,
-                    backgroundColor: 'rgba(17, 153, 142, 0.05)',
-                },
-            }}
-        />
-
-        <TextField
-            margin="normal"
-            fullWidth
-            id="stipend"
-            label="Stipend"
-            name="stipend"
-            value={formData.stipend}
-            onChange={handleChange}
-            disabled={loading}
-            placeholder="e.g., $2000/month, Unpaid"
-            sx={{
-                '& .MuiOutlinedInput-root': {
-                    borderRadius: 2,
-                    backgroundColor: 'rgba(17, 153, 142, 0.05)',
-                },
-            }}
-        />
-    </>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, columnGap: 1.5 }}>
+        {FIELDS.map((field) => (
+            <TextField
+                key={field.name}
+                margin="dense"
+                fullWidth
+                id={field.name}
+                value={formData[field.name]}
+                onChange={handleChange}
+                disabled={loading}
+                {...field}
+            />
+        ))}
+    </Box>
 );
 
 export default PostingLogisticsFields;
