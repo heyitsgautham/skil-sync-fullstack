@@ -20,6 +20,9 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
     );
     const [sending, setSending] = useState(false);
     const [sendResult, setSendResult] = useState(null);
+    // After a partial delivery the draft goes on for the people it missed, wherever the page behind it is by then
+    const [missed, setMissed] = useState(null);
+    const recipientsLeft = missed || selectedCandidates;
 
     const handleSend = async () => {
         setSending(true);
@@ -35,7 +38,7 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                 },
                 body: JSON.stringify({
                     internship_id: internshipId,
-                    candidate_ids: selectedCandidates.map((c) => c.student_id),
+                    candidate_ids: recipientsLeft.map((c) => c.student_id),
                     subject: subject,
                     message: message,
                 }),
@@ -43,31 +46,30 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
 
             const data = await response.json();
 
-            if (response.ok && data.emails_sent > 0) {
-                const failedIds = (data.details || [])
-                    .filter((detail) => detail.status !== 'sent')
-                    .map((detail) => detail.candidate_id);
-                setSendResult({
-                    success: true,
-                    data: data,
-                    failed: selectedCandidates.filter((c) => failedIds.includes(c.student_id)),
-                });
-
-                onSendComplete?.(selectedCandidates.map((c) => c.student_id).filter((id) => !failedIds.includes(id)));
-            } else {
-                setSendResult({
-                    success: false,
-                    error: response.ok
-                        ? 'None of the emails went through. Try again in a minute.'
-                        : data.detail || 'Failed to send emails',
-                });
+            if (!response.ok) {
+                setSendResult({ severity: 'error', text: data.detail || 'Failed to send emails' });
+                return;
             }
+            const failedIds = (data.details || []).filter((d) => d.status !== 'sent').map((d) => d.candidate_id);
+            const reached = data.emails_sent > 0 ? recipientsLeft.filter((c) => !failedIds.includes(c.student_id)) : [];
+            const left = recipientsLeft.filter((c) => !reached.includes(c));
+            onSendComplete?.(reached.map((c) => c.student_id));
+            if (left.length === 0) {
+                setSendResult({ severity: 'success', text: `Sent ${data.emails_sent}.`, done: true });
+                return;
+            }
+            setMissed(left);
+            setSendResult(
+                reached.length === 0
+                    ? { severity: 'error', text: 'None of the emails went through. Try again in a minute.' }
+                    : {
+                          severity: 'warning',
+                          text: `Sent ${reached.length}. The people listed here did not get it. Your message is still here to send again.`,
+                      },
+            );
         } catch (error) {
             console.error('Error sending emails:', error);
-            setSendResult({
-                success: false,
-                error: 'Network error: Failed to send emails',
-            });
+            setSendResult({ severity: 'error', text: 'Network error: Failed to send emails' });
         } finally {
             setSending(false);
         }
@@ -80,11 +82,12 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                 `We are pleased to inform you that you have been selected for the next round of our recruitment process.\n\nWe were impressed with your profile and believe you would be a great fit for this position. We will reach out to you shortly with further details about the next steps.\n\nLooking forward to meeting you!\n\nBest regards`,
             );
             setSendResult(null);
+            setMissed(null);
             onClose();
         }
     };
 
-    const count = selectedCandidates.length;
+    const count = recipientsLeft.length;
     const recipients = `${count} ${count === 1 ? 'candidate' : 'candidates'}`;
 
     return (
@@ -100,7 +103,7 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                     tabIndex={count > 5 ? 0 : undefined}
                     sx={{ listStyle: 'none', p: 0, my: 2, maxHeight: 132, overflowY: 'auto' }}
                 >
-                    {selectedCandidates.map((candidate) => (
+                    {recipientsLeft.map((candidate) => (
                         <Box
                             component="li"
                             key={candidate.candidate_id}
@@ -138,26 +141,16 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                     margin="dense"
                 />
                 {sendResult && (
-                    <Alert
-                        severity={
-                            !sendResult.success ? 'error' : sendResult.data.failed_emails > 0 ? 'warning' : 'success'
-                        }
-                        sx={{ mt: 1.5 }}
-                    >
-                        {sendResult.success
-                            ? `Sent ${sendResult.data.emails_sent}.` +
-                              (sendResult.data.failed_emails > 0
-                                  ? ` ${sendResult.data.failed_emails} did not go through: ${sendResult.failed.map((c) => c.displayName ?? c.candidate_name).join(', ')}. Anyone it missed stays selected.`
-                                  : '')
-                            : sendResult.error}
+                    <Alert severity={sendResult.severity} sx={{ mt: 1.5 }}>
+                        {sendResult.text}
                     </Alert>
                 )}
             </DialogContent>
             <DialogActions>
                 <Button onClick={handleClose} disabled={sending}>
-                    {sendResult?.success ? 'Close' : 'Cancel'}
+                    {sendResult?.done ? 'Close' : 'Cancel'}
                 </Button>
-                {!sendResult?.success && (
+                {!sendResult?.done && (
                     <Button
                         variant="contained"
                         onClick={handleSend}
