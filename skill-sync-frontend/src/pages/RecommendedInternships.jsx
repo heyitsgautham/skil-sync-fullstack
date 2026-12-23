@@ -12,11 +12,13 @@ import Notice from '../components/ui/Notice';
 import PageHeader from '../components/ui/PageHeader';
 import RowsSkeleton from '../components/ui/RowsSkeleton';
 import apiClient from '../services/api';
+import InternshipDetailsDialog from './internshipList/InternshipDetailsDialog';
 
 const PAGE_SIZES = [10, 25, 50];
 
 const RecommendedInternships = () => {
     const [ownSkills, setOwnSkills] = useState();
+    const [detailsOf, setDetailsOf] = useState(null);
     const [chosen, setChosen] = useState(null);
     const [notice, setNotice] = useState('');
     const [searchParams, setSearchParams] = useSearchParams();
@@ -245,13 +247,18 @@ const RecommendedInternships = () => {
                                 ownSkills={ownSkills}
                                 aside={<MatchScore score={internship.match_score || 0} />}
                                 actions={
-                                    internship.has_applied ? (
-                                        <AppliedMark />
-                                    ) : (
-                                        <Button variant="contained" onClick={() => setChosen(internship)}>
-                                            Apply
+                                    <>
+                                        <Button variant="outlined" onClick={() => setDetailsOf(internship)}>
+                                            Details
                                         </Button>
-                                    )
+                                        {internship.has_applied ? (
+                                            <AppliedMark />
+                                        ) : (
+                                            <Button variant="contained" onClick={() => setChosen(internship)}>
+                                                Apply
+                                            </Button>
+                                        )}
+                                    </>
                                 }
                             />
                         ))}
@@ -268,6 +275,11 @@ const RecommendedInternships = () => {
                 </>
             )}
 
+            <InternshipDetailsDialog
+                detailsDialogOpen={Boolean(detailsOf)}
+                setDetailsDialogOpen={() => setDetailsOf(null)}
+                selectedInternship={detailsOf}
+            />
             <InternshipApplicationDialog
                 open={Boolean(chosen)}
                 onClose={() => setChosen(null)}

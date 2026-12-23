@@ -85,7 +85,7 @@ test('admins load the system status and can refresh matches', async () => {
             {
                 resumes: { cached: 8, recomputed: 4 },
                 internships: { cached: 2, recomputed: 1 },
-                matches: { recalculated: 30 },
+                matches: { total: 30, successful: 30, failed: 0 },
             },
         ],
     ]);
@@ -96,7 +96,7 @@ test('admins load the system status and can refresh matches', async () => {
     userEvent.click(screen.getByRole('button', { name: 'Refresh matches' }));
 
     expect(await screen.findByText('Matches refreshed. 30 worked out.')).toBeInTheDocument();
-    expect(screen.getByText(/Resumes: 8 reused, 4 read again/)).toBeInTheDocument();
+    expect(screen.getByText(/Resumes: 8 reused, 4 read again.*Matches: 30 worked out/)).toBeInTheDocument();
     // The numbers above the tools are read again, so they match the result
     expect(calls.filter((c) => c.path === '/admin/system-status')).toHaveLength(2);
 });

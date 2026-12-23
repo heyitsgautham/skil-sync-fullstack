@@ -4,8 +4,9 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../services/apiConfig';
 
-/** The API stops at 50 unless told otherwise, which hid people the overview had counted. */
-const MAX_CANDIDATES = '500';
+// The API stops at 50 unless told otherwise, which hid people the overview had counted.
+// ponytail: loads everyone at once, move paging to the server when a posting draws thousands
+const EVERYONE = '10000';
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
 
@@ -57,7 +58,7 @@ export default function useIntelligentRanking() {
         setEmptyMessage('');
         setSelectedIds(new Set());
         try {
-            const params = new URLSearchParams({ limit: MAX_CANDIDATES, only_applicants: 'false' });
+            const params = new URLSearchParams({ limit: EVERYONE, only_applicants: 'false' });
             Object.entries(nextFilters).forEach(([key, value]) => {
                 if (value !== undefined && value !== null && value !== '') params.append(key, String(value));
             });
@@ -77,7 +78,13 @@ export default function useIntelligentRanking() {
             setAnonymized(isAnonymized);
             setScoringInfo(data.scoring_info || null);
             setTotalBeforeFilter(data.total_before_filter || data.total_candidates || ranked.length);
-            if (ranked.length === 0) setEmptyMessage(data.message || 'No one matches this internship yet.');
+            if (ranked.length === 0) {
+                setEmptyMessage(
+                    data.total_before_filter > 0
+                        ? 'No one fits these filters. Widen or clear them to see more people.'
+                        : 'No matches have been worked out for this internship yet.',
+                );
+            }
         } catch (err) {
             if (request !== latestRequest.current) return;
             console.error('Error ranking candidates:', err);
@@ -92,7 +99,12 @@ export default function useIntelligentRanking() {
     const activeFilters = useRef(filters);
     activeFilters.current = filters;
     useEffect(() => {
+        // A ranking still on its way belongs to the internship we just left
+        latestRequest.current += 1;
         setCandidates([]);
+        setError('');
+        setEmptyMessage('');
+        setLoading(false);
         if (selectedId) rank(selectedId, activeFilters.current);
     }, [selectedId, rank]);
 

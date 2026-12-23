@@ -124,3 +124,14 @@ test('posted within reads the date the API sends', async () => {
 
     expect(titles()).toEqual(['Internship 1']);
 });
+
+test('the full description is one click away', async () => {
+    fakeBackend([['get', '/internship/match', [{ ...listing(1, 90, 'Remote'), description: 'Every word of it' }]]]);
+    renderAt(<RecommendedInternships />, '/recommendations');
+
+    userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Internship 1' });
+    expect(within(dialog).getByText('Every word of it')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Edit internship' })).not.toBeInTheDocument();
+});

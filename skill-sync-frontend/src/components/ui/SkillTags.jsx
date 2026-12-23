@@ -1,6 +1,7 @@
 import CheckIcon from '@mui/icons-material/Check';
 import { Box } from '@mui/material';
 import { visuallyHidden } from '@mui/utils';
+import { splitSkills } from '../../services/skills';
 import { color } from '../../theme';
 
 /**
@@ -9,7 +10,7 @@ import { color } from '../../theme';
  */
 const SkillTags = ({ skills = [], matched, label }) => {
     if (skills.length === 0) return null;
-    const has = matched && new Set(matched);
+    const has = matched && new Set(splitSkills(skills, matched).matched);
     return (
         <Box
             component="ul"

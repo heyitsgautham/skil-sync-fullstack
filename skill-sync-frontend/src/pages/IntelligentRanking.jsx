@@ -40,7 +40,8 @@ const IntelligentRanking = () => {
     const [pageSize, setPageSize] = useState(25);
     const [openId, setOpenId] = useState(null);
     const [flagged, setFlagged] = useState(null);
-    const [recipients, setRecipients] = useState(null);
+    // The email being written keeps the internship it was opened for, even if the page moves to another
+    const [draft, setDraft] = useState(null);
     const [exportAnchor, setExportAnchor] = useState(null);
 
     const totalPages = Math.max(1, Math.ceil(candidates.length / pageSize));
@@ -147,7 +148,7 @@ const IntelligentRanking = () => {
                             <Button
                                 variant="contained"
                                 disabled={selectedCount === 0}
-                                onClick={() => setRecipients(ranking.selectedCandidates)}
+                                onClick={() => setDraft({ people: ranking.selectedCandidates, internship: selected })}
                             >
                                 {selectedCount === 0
                                     ? 'Email selected'
@@ -213,11 +214,12 @@ const IntelligentRanking = () => {
                 candidate={candidates[openIndex]}
                 position={openIndex + 1}
                 total={candidates.length}
+                requiredSkills={ranking.requiredSkills}
                 anonymized={anonymized}
                 onClose={() => setOpenId(null)}
                 onMove={(step) => setOpenId(candidates[openIndex + step].candidate_id)}
                 onViewResume={ranking.viewResume}
-                onEmail={(candidate) => setRecipients([candidate])}
+                onEmail={(candidate) => setDraft({ people: [candidate], internship: selected })}
                 onOpenFlag={setFlagged}
             />
             {flagged && (
@@ -229,16 +231,16 @@ const IntelligentRanking = () => {
                     flagReasons={flagged.flag_reasons}
                 />
             )}
-            {recipients && (
+            {draft && (
                 <SendEmailModal
                     open
-                    onClose={() => setRecipients(null)}
-                    selectedCandidates={recipients}
-                    internshipTitle={selected?.title || 'Internship'}
-                    internshipId={selected?.id}
+                    onClose={() => setDraft(null)}
+                    selectedCandidates={draft.people}
+                    internshipTitle={draft.internship?.title || 'Internship'}
+                    internshipId={draft.internship?.id}
                     onSendComplete={() => {
                         ranking.clearSelection();
-                        setRecipients(null);
+                        setDraft(null);
                     }}
                 />
             )}

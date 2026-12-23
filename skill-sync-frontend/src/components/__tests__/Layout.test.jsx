@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Layout from '../Layout';
 import { admin, company, signIn, student } from '../../testUtils/backend';
-import { renderAt } from '../../testUtils/render';
+import { renderAt, stubScreen } from '../../testUtils/render';
 
 beforeEach(() => localStorage.clear());
 
@@ -103,14 +103,7 @@ test('the sidebar collapses to icons and remembers it', () => {
 });
 
 test('on a phone the menu opens from the top bar', async () => {
-    vi.stubGlobal('matchMedia', (query) => ({
-        matches: query.includes('max-width'),
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-    }));
+    stubScreen('phone');
     signIn(company);
     renderLayout();
     expect(screen.queryByRole('link', { name: 'Candidates' })).not.toBeInTheDocument();

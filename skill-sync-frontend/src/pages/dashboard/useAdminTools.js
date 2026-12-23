@@ -43,7 +43,7 @@ export default function useAdminTools(role) {
             fetchSystemStatus();
             setSnackbar({
                 open: true,
-                message: `Matches refreshed. ${data.matches.recalculated} worked out.`,
+                message: `Matches refreshed. ${data.matches.successful} worked out.`,
                 severity: 'success',
             });
         } catch (error) {

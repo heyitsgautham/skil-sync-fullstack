@@ -13,3 +13,14 @@ export function renderAt(element, path = '/') {
         </MemoryRouter>,
     );
 }
+
+/** Make media queries answer as a phone, or as a desktop. Undo it with vi.unstubAllGlobals(). */
+export const stubScreen = (size) =>
+    vi.stubGlobal('matchMedia', (query) => ({
+        matches: size === 'phone' && query.includes('max-width'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+    }));

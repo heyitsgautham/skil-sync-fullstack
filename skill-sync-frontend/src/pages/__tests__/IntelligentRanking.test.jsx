@@ -2,9 +2,10 @@ import React from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
 import IntelligentRanking from '../IntelligentRanking';
 import { company, fakeBackend, fail, signIn, withHeaders } from '../../testUtils/backend';
-import { renderAt } from '../../testUtils/render';
+import { renderAt, stubScreen } from '../../testUtils/render';
 
 vi.mock('../../services/api');
 vi.mock('react-hot-toast', () => {
@@ -84,7 +85,7 @@ test('ranks the chosen internship and shows each candidate', async () => {
     expect(screen.getByRole('button', { name: 'Same mobile number' })).toBeInTheDocument();
     const rankCall = calls.find((c) => c.path.startsWith('/filter/rank-candidates'));
     // The API stops at 50 by default, which would hide people the overview counted
-    expect(rankCall.url).toContain('limit=500');
+    expect(rankCall.url).toContain('limit=10000');
 });
 
 test('anonymized companies see numbered candidates instead of names', async () => {
@@ -126,10 +127,14 @@ test('pages through a long ranking', async () => {
 });
 
 test('an empty ranking explains why, until another internship is chosen', async () => {
-    const reason = 'No pre-computed matches found. Run batch computation first.';
+    const reason = 'No matches have been worked out for this internship yet.';
     fakeBackend([
         ['get', '/internship/my-posts', POSTS],
-        ['post', '/filter/rank-candidates/1', ranking([], { message: reason })],
+        [
+            'post',
+            '/filter/rank-candidates/1',
+            ranking([], { message: 'No pre-computed matches found. Run batch computation first.' }),
+        ],
         ['post', '/filter/rank-candidates/2', ranking([candidate(3)])],
     ]);
     renderAt(<IntelligentRanking />, '/intelligent-ranking');
@@ -186,14 +191,7 @@ test("switching internships quickly never shows the first one's candidates under
 });
 
 test('on a phone candidates are a list, not a grid wider than the screen', async () => {
-    vi.stubGlobal('matchMedia', (query) => ({
-        matches: query.includes('max-width'),
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-    }));
+    stubScreen('phone');
     fakeBackend([
         ['get', '/internship/my-posts', POSTS],
         ['post', '/filter/rank-candidates/1', ranking([candidate(1)])],
@@ -300,4 +298,124 @@ test('choosing candidates turns on the email button, and select all takes everyo
     userEvent.click(selectAll);
     userEvent.click(screen.getByRole('button', { name: 'Email 2 candidates' }));
     expect(await screen.findByRole('dialog', { name: 'Email 2 candidates' })).toBeInTheDocument();
+});
+
+/** The page with a stand-in for the browser's Back button, which can land on a page with no internship. */
+const WithBack = () => {
+    const navigate = useNavigate();
+    return (
+        <>
+            <button type="button" onClick={() => navigate(-1)}>
+                Browser back
+            </button>
+            <IntelligentRanking />
+        </>
+    );
+};
+
+test('an email draft keeps the internship it was opened for when the page moves to another', async () => {
+    const calls = fakeBackend([
+        ['get', '/internship/my-posts', POSTS],
+        ['post', '/filter/rank-candidates/1', ranking([candidate(1)])],
+        ['post', '/filter/rank-candidates/2', ranking([candidate(2)])],
+        ['post', '/candidate-emails/send-to-candidates', { emails_sent: 1, failed_emails: 0 }],
+    ]);
+    renderAt(<WithBack />, '/intelligent-ranking');
+    await rankFor('Backend Intern');
+    await screen.findByText('Candidate Name 1');
+    await rankFor('Frontend Intern');
+    userEvent.click(await screen.findByRole('checkbox', { name: 'Select Candidate Name 2' }));
+    userEvent.click(screen.getByRole('button', { name: 'Email 1 candidate' }));
+    await screen.findByRole('dialog', { name: 'Email 1 candidate' });
+
+    userEvent.click(screen.getByText('Browser back'));
+    await screen.findByText('Candidate Name 1');
+    userEvent.click(screen.getByRole('button', { name: 'Send to 1 candidate' }));
+
+    await screen.findByText('Sent 1.');
+    const { body } = calls.find((c) => c.path === '/candidate-emails/send-to-candidates');
+    expect(body).toMatchObject({ internship_id: 2, candidate_ids: [2] });
+    expect(body.subject).toMatch(/Frontend Intern$/);
+});
+
+test('a ranking that arrives after the internship is gone is dropped', async () => {
+    let finish;
+    fakeBackend([
+        ['get', '/internship/my-posts', POSTS],
+        ['post', '/filter/rank-candidates/1', () => new Promise((resolve) => (finish = resolve))],
+    ]);
+    renderAt(<WithBack />, '/intelligent-ranking');
+    await rankFor('Backend Intern');
+    userEvent.click(screen.getByText('Browser back'));
+    expect(await screen.findByText('Pick an internship to see its candidates')).toBeInTheDocument();
+
+    await act(async () => finish(ranking([candidate(1)])));
+
+    expect(screen.queryByText('Candidate Name 1')).not.toBeInTheDocument();
+});
+
+test('filters that leave nobody say so in plain words', async () => {
+    fakeBackend([
+        ['get', '/internship/my-posts', POSTS],
+        ['post', '/filter/rank-candidates/1', ranking([], { total_before_filter: 53, message: 'Ranked 0 (instant!)' })],
+    ]);
+    renderAt(<IntelligentRanking />, '/intelligent-ranking');
+    await rankFor('Backend Intern');
+
+    expect(await screen.findByText(/^No one fits these filters/)).toBeInTheDocument();
+});
+
+describe.each(['desktop', 'phone'])('skills spelled with other capitals on a %s', (screenSize) => {
+    beforeEach(() => {
+        stubScreen(screenSize);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    test('count as the same skill in the list and in the detail, and a longer name does not', async () => {
+        const details = (matched, missing) => ({
+            match_details: { matched_required_skills: matched, missing_required_skills: missing },
+        });
+        fakeBackend([
+            ['get', '/internship/my-posts', [{ ...POSTS[0], required_skills: ['react', 'Docker'] }]],
+            [
+                'post',
+                '/filter/rank-candidates/1',
+                ranking([
+                    candidate(1, { skills: ['React', 'React Native'], ...details(['React'], ['Docker']) }),
+                    candidate(2, { skills: ['React Native'], ...details([], ['react', 'Docker']) }),
+                ]),
+            ],
+        ]);
+        renderAt(<IntelligentRanking />, '/intelligent-ranking');
+        await rankFor('Backend Intern');
+        await screen.findByText('Candidate Name 1');
+
+        if (screenSize === 'desktop') {
+            expect(screen.getByRole('columnheader', { name: 'react 1 of 2' })).toBeInTheDocument();
+            expect(screen.getAllByRole('cell', { name: 'Has react' })).toHaveLength(1);
+        } else {
+            expect(screen.getByText('1 of 2 skills')).toBeInTheDocument();
+            expect(screen.getByText('0 of 2 skills')).toBeInTheDocument();
+        }
+
+        userEvent.click(screen.getByRole('button', { name: 'Candidate Name 1' }));
+        const drawer = await screen.findByRole('dialog');
+        expect(within(drawer).getByText('Has 1 of the 2 skills you asked for')).toBeInTheDocument();
+        expect(within(drawer).getByText('React Native')).toBeInTheDocument();
+    });
+});
+
+test('a phone can select everyone at once', async () => {
+    stubScreen('phone');
+    fakeBackend([
+        ['get', '/internship/my-posts', POSTS],
+        ['post', '/filter/rank-candidates/1', ranking([candidate(1), candidate(2)])],
+    ]);
+    renderAt(<IntelligentRanking />, '/intelligent-ranking');
+    await rankFor('Backend Intern');
+
+    userEvent.click(await screen.findByRole('checkbox', { name: 'Select all 2' }));
+
+    expect(screen.getByRole('button', { name: 'Email 2 candidates' })).toBeEnabled();
+    vi.unstubAllGlobals();
 });

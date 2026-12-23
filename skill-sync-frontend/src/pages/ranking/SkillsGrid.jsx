@@ -1,6 +1,7 @@
 import { Checkbox, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
 import SkillMark from '../../components/ui/SkillMark';
 import { applicationStatus } from '../../services/applicationStatus';
+import { splitSkills } from '../../services/skills';
 import { color } from '../../theme';
 import CandidateName from './CandidateName';
 
@@ -18,8 +19,10 @@ const SkillsGrid = ({
     onOpen,
     onOpenFlag,
 }) => {
-    const haveSkill = (skill) =>
-        candidates.filter((c) => c.match_details?.matched_required_skills?.includes(skill)).length;
+    const skillsOf = (candidate) =>
+        new Set(splitSkills(requiredSkills, candidate.match_details?.matched_required_skills).matched);
+    const counts = new Map(requiredSkills.map((skill) => [skill, 0]));
+    candidates.forEach((candidate) => skillsOf(candidate).forEach((skill) => counts.set(skill, counts.get(skill) + 1)));
 
     return (
         // relative keeps the marks' hidden labels inside the scroll area, so they never widen the page
@@ -47,7 +50,7 @@ const SkillsGrid = ({
                                     {skill}
                                 </Typography>{' '}
                                 <span style={{ fontSize: '0.8125rem' }}>
-                                    {haveSkill(skill)} of {candidates.length}
+                                    {counts.get(skill)} of {candidates.length}
                                 </span>
                             </TableCell>
                         ))}
@@ -57,7 +60,7 @@ const SkillsGrid = ({
                 <TableBody>
                     {rows.map((candidate) => {
                         const isSelected = selectedIds.has(candidate.candidate_id);
-                        const matched = new Set(candidate.match_details?.matched_required_skills);
+                        const matched = skillsOf(candidate);
                         const status = candidate.has_applied && applicationStatus(candidate.application_status);
                         return (
                             <TableRow

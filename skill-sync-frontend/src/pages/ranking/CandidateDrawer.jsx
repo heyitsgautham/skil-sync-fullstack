@@ -9,7 +9,7 @@ import { Alert, Box, Button, Drawer, IconButton, Typography } from '@mui/materia
 import ScoreBars from '../../components/ui/ScoreBars';
 import SkillTags from '../../components/ui/SkillTags';
 import { applicationStatus } from '../../services/applicationStatus';
-import { experienceText, skillCount } from '../../services/skills';
+import { experienceText, skillCount, splitSkills } from '../../services/skills';
 import { color } from '../../theme';
 import { ensureHttpProtocol } from './useIntelligentRanking';
 
@@ -25,6 +25,7 @@ const Section = ({ title, children }) => (
 /** One candidate in full, beside the grid: skills had and lacked, how the score adds up, and what to do next. */
 const CandidateDrawer = ({
     candidate,
+    requiredSkills,
     onClose,
     onMove,
     position,
@@ -36,12 +37,10 @@ const CandidateDrawer = ({
 }) => {
     if (!candidate) return null;
     const details = candidate.match_details || {};
-    const matched = details.matched_required_skills || [];
-    const required = [...matched, ...(details.missing_required_skills || [])];
+    const { matched } = splitSkills(requiredSkills, details.matched_required_skills);
     const preferredMatched = details.matched_preferred_skills || [];
     const preferred = [...preferredMatched, ...(details.missing_preferred_skills || [])];
-    const asked = new Set([...required, ...preferred]);
-    const others = (candidate.skills || []).filter((skill) => !asked.has(skill));
+    const { missing: others } = splitSkills(candidate.skills, [...requiredSkills, ...preferred]);
     const links = anonymized
         ? []
         : [
@@ -128,9 +127,9 @@ const CandidateDrawer = ({
                 </Alert>
             )}
 
-            {required.length > 0 && (
-                <Section title={`Has ${matched.length} of the ${required.length} skills you asked for`}>
-                    <SkillTags skills={required} matched={matched} label="Required skills" />
+            {requiredSkills.length > 0 && (
+                <Section title={`Has ${matched.length} of the ${requiredSkills.length} skills you asked for`}>
+                    <SkillTags skills={requiredSkills} matched={matched} label="Required skills" />
                 </Section>
             )}
             {preferred.length > 0 && (

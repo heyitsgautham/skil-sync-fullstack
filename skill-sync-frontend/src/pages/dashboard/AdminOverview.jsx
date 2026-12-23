@@ -96,7 +96,7 @@ const AdminOverview = ({
                             Resumes: {recomputeResult.resumes.cached} reused, {recomputeResult.resumes.recomputed} read
                             again. Internships: {recomputeResult.internships.cached} reused,{' '}
                             {recomputeResult.internships.recomputed} read again. Matches:{' '}
-                            {recomputeResult.matches.recalculated} worked out.
+                            {recomputeResult.matches.successful} worked out.
                         </Box>
                     )}
                 </Tool>
