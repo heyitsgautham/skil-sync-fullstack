@@ -55,17 +55,15 @@ test('a student sees each application with its company, status and score, in the
     expect(design.getByText('Design Intern')).toBeInTheDocument();
     expect(design.getByText('Pixel Co')).toBeInTheDocument();
     expect(design.getByText('Shortlisted')).toBeInTheDocument();
-    expect(design.getByText('81% match')).toBeInTheDocument();
-    expect(design.getByText('Posting closed')).toBeInTheDocument();
-    expect(design.getByText('Tailored resume')).toBeInTheDocument();
-    expect(design.getByText('Applied 25 Oct 2026')).toBeInTheDocument();
+    expect(design.getByText('81% when you applied')).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent('Remote, applied 25 Oct 2026, tailored resume, posting closed');
 
     const backend = within(rows[1]);
     expect(backend.getByText('Backend Intern')).toBeInTheDocument();
     expect(backend.getByText('Under review')).toBeInTheDocument();
-    expect(backend.getByText('Chennai')).toBeInTheDocument();
-    expect(backend.queryByText(/% match/)).not.toBeInTheDocument();
-    expect(backend.queryByText('Posting closed')).not.toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent('Chennai, applied 20 Oct 2026');
+    expect(rows[1]).not.toHaveTextContent('%');
+    expect(rows[1]).not.toHaveTextContent('posting closed');
 });
 
 test('with no applications the page sends the student to browse internships', async () => {
@@ -74,7 +72,7 @@ test('with no applications the page sends the student to browse internships', as
     renderAt(<MyApplications />, '/applications');
 
     expect(await screen.findByText('No applications yet')).toBeInTheDocument();
-    userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Browse Internships' }));
+    userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Browse internships' }));
 
     expect(screen.getByTestId('navigated-away')).toBeInTheDocument();
 });
@@ -86,7 +84,7 @@ test('a failed load shows the reason and retries on request', async () => {
     renderAt(<MyApplications />, '/applications');
 
     expect(await screen.findByText('Database unavailable')).toBeInTheDocument();
-    userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Backend Intern')).toBeInTheDocument();
     expect(screen.queryByText('Database unavailable')).not.toBeInTheDocument();
@@ -99,18 +97,16 @@ test('the sidebar gives students their applications and the internship list, and
     await screen.findByText('No applications yet');
 
     const sidebar = within(screen.getByRole('navigation'));
-    expect(sidebar.getByRole('button', { name: 'Browse Internships' })).toBeInTheDocument();
-    expect(sidebar.getByRole('button', { name: 'My Applications' })).toBeInTheDocument();
-    // The top bar names the page from the selected menu item
-    expect(within(screen.getByRole('banner')).getByText('My Applications')).toBeInTheDocument();
+    expect(sidebar.getByRole('link', { name: 'All internships' })).toBeInTheDocument();
+    expect(sidebar.getByRole('link', { name: 'Applications' })).toHaveAttribute('aria-current', 'page');
     unmount();
 
     signIn(company);
     fakeBackend([['get', API, fail(403, 'Only students can view their applications')]]);
     renderAt(<MyApplications />, '/applications');
     await screen.findByText('Only students can view their applications');
-    expect(within(screen.getByRole('navigation')).queryByText('Browse Internships')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('navigation')).queryByText('My Applications')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation')).queryByText('All internships')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation')).queryByText('Applications')).not.toBeInTheDocument();
 });
 
 test('formatAppliedDate reads the API timestamp and ignores what it cannot parse', () => {

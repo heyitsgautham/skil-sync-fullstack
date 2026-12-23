@@ -1,27 +1,32 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Container, Box, Typography, Paper, Button, Alert, Grid } from '@mui/material';
-import TrendingUpIcon from '@mui/icons-material/TrendingUp';
-import toast from 'react-hot-toast';
-import apiClient from '../services/api';
-import Layout from '../components/Layout';
-import { InternshipListSkeleton } from '../components/SkeletonLoader';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Button } from '@mui/material';
+import { Link, useSearchParams } from 'react-router-dom';
 import FilterPanel from '../components/FilterPanel';
+import InternshipApplicationDialog from '../components/InternshipApplicationDialog';
+import InternshipRow, { AppliedMark, InternshipRows, MatchScore } from '../components/InternshipRow';
+import Layout from '../components/Layout';
 import PaginationControls from '../components/PaginationControls';
 import SortControls from '../components/SortControls';
-import NoRecommendations from './recommendations/NoRecommendations';
-import RecommendationCard from './recommendations/RecommendationCard';
-import ResumeTip from './recommendations/ResumeTip';
+import EmptyState from '../components/ui/EmptyState';
+import Notice from '../components/ui/Notice';
+import PageHeader from '../components/ui/PageHeader';
+import RowsSkeleton from '../components/ui/RowsSkeleton';
+import apiClient from '../services/api';
+
+const PAGE_SIZES = [10, 25, 50];
 
 const RecommendedInternships = () => {
-    const navigate = useNavigate();
+    const [ownSkills, setOwnSkills] = useState();
+    const [chosen, setChosen] = useState(null);
+    const [notice, setNotice] = useState('');
     const [searchParams, setSearchParams] = useSearchParams();
 
     // Pagination state
     const [page, setPage] = useState(parseInt(searchParams.get('page')) || 1);
-    const [pageSize, setPageSize] = useState(parseInt(searchParams.get('pageSize')) || 5);
-    const [totalPages, setTotalPages] = useState(1);
-    const [total, setTotal] = useState(0);
+    const [pageSize, setPageSize] = useState(() => {
+        const asked = parseInt(searchParams.get('pageSize'));
+        return PAGE_SIZES.includes(asked) ? asked : 10; // links saved before the redesign can say 5
+    });
 
     // Filter state
     const [filters, setFilters] = useState({
@@ -29,7 +34,6 @@ const RecommendedInternships = () => {
         maxScore: parseInt(searchParams.get('maxScore')) || 100,
         skills: searchParams.get('skills')?.split(',').filter(Boolean) || [],
         location: searchParams.get('location') || '',
-        experienceLevel: searchParams.get('experienceLevel') || '',
         daysPosted: searchParams.get('daysPosted') || '',
     });
 
@@ -37,16 +41,17 @@ const RecommendedInternships = () => {
     const [sortBy, setSortBy] = useState(searchParams.get('sortBy') || 'score');
     const [sortOrder, setSortOrder] = useState(searchParams.get('sortOrder') || 'desc');
 
-    const [recommendations, setRecommendations] = useState([]);
-    const [allRecommendations, setAllRecommendations] = useState([]); // Store unfiltered data
+    const [allRecommendations, setAllRecommendations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [availableSkills, setAvailableSkills] = useState([]);
 
     // Fetch recommendations only once on mount
     useEffect(() => {
         fetchRecommendations();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        apiClient
+            .get('/profile/me')
+            .then((response) => setOwnSkills(response.data.skills || undefined))
+            .catch((err) => console.error('Error fetching profile:', err));
     }, []);
 
     // Update URL params when filters change (for state persistence)
@@ -58,93 +63,47 @@ const RecommendedInternships = () => {
         if (filters.maxScore < 100) params.set('maxScore', filters.maxScore);
         if (filters.skills.length > 0) params.set('skills', filters.skills.join(','));
         if (filters.location) params.set('location', filters.location);
-        if (filters.experienceLevel) params.set('experienceLevel', filters.experienceLevel);
         if (filters.daysPosted) params.set('daysPosted', filters.daysPosted);
         params.set('sortBy', sortBy);
         params.set('sortOrder', sortOrder);
         setSearchParams(params, { replace: true });
     }, [page, pageSize, filters, sortBy, sortOrder, setSearchParams]);
 
-    // Client-side filtering function
-    const applyFilters = useCallback(
-        (items) => {
-            if (!items || items.length === 0) return [];
+    // The API sends every match at once, so filtering, sorting and paging happen here
+    const matching = useMemo(() => {
+        const isShown = (item) => {
+            const score = item.match_score || 0;
+            if (score < filters.minScore || score > filters.maxScore) return false;
+            if (filters.skills.length > 0 && !item.required_skills?.some((skill) => filters.skills.includes(skill))) {
+                return false;
+            }
+            if (filters.location && !item.location?.toLowerCase().includes(filters.location.toLowerCase()))
+                return false;
+            if (filters.daysPosted) {
+                const daysAgo = (Date.now() - new Date(item.posted_date || item.created_at)) / 86_400_000;
+                if (Math.floor(daysAgo) > Number(filters.daysPosted)) return false;
+            }
+            return true;
+        };
+        const valueOf = {
+            score: (item) => item.match_score || 0,
+            date: (item) => new Date(item.posted_date || item.created_at).getTime(),
+            title: (item) => item.title?.toLowerCase() || '',
+        };
+        const value = valueOf[sortBy] || valueOf.score;
+        const direction = sortOrder === 'asc' ? 1 : -1;
+        return allRecommendations
+            .filter(isShown)
+            .sort((a, b) => (value(a) > value(b) ? direction : value(a) < value(b) ? -direction : 0));
+    }, [allRecommendations, filters, sortBy, sortOrder]);
 
-            return items.filter((item) => {
-                // Match score filter
-                const score = item.match_score || 0;
-                if (score < filters.minScore || score > filters.maxScore) {
-                    return false;
-                }
-
-                // Skills filter (at least one required skill matches)
-                if (filters.skills.length > 0) {
-                    const hasMatchingSkill = item.required_skills?.some((skill) => filters.skills.includes(skill));
-                    if (!hasMatchingSkill) return false;
-                }
-
-                // Location filter (case-insensitive partial match)
-                if (filters.location) {
-                    const locationMatch = item.location?.toLowerCase().includes(filters.location.toLowerCase());
-                    if (!locationMatch) return false;
-                }
-
-                // Experience level filter
-                if (filters.experienceLevel) {
-                    if (item.experience_level !== filters.experienceLevel) return false;
-                }
-
-                // Days posted filter
-                if (filters.daysPosted) {
-                    const postedDate = new Date(item.posted_date);
-                    const daysAgo = Math.floor((new Date() - postedDate) / (1000 * 60 * 60 * 24));
-                    const maxDays = parseInt(filters.daysPosted);
-                    if (daysAgo > maxDays) return false;
-                }
-
-                return true;
-            });
-        },
-        [filters],
-    );
-
-    // Client-side sorting function
-    const applySorting = useCallback(
-        (items) => {
-            if (!items || items.length === 0) return [];
-
-            const sorted = [...items].sort((a, b) => {
-                let aValue, bValue;
-
-                switch (sortBy) {
-                    case 'score':
-                        aValue = a.match_score || 0;
-                        bValue = b.match_score || 0;
-                        break;
-                    case 'date':
-                        aValue = new Date(a.posted_date);
-                        bValue = new Date(b.posted_date);
-                        break;
-                    case 'title':
-                        aValue = a.title?.toLowerCase() || '';
-                        bValue = b.title?.toLowerCase() || '';
-                        break;
-                    default:
-                        aValue = a.match_score || 0;
-                        bValue = b.match_score || 0;
-                }
-
-                // Apply sort order
-                if (sortOrder === 'asc') {
-                    return aValue > bValue ? 1 : aValue < bValue ? -1 : 0;
-                } else {
-                    return aValue < bValue ? 1 : aValue > bValue ? -1 : 0;
-                }
-            });
-
-            return sorted;
-        },
-        [sortBy, sortOrder],
+    const total = matching.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const recommendations = matching.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const availableSkills = useMemo(
+        () => [...new Set(allRecommendations.flatMap((item) => item.required_skills || []))].sort(),
+        [allRecommendations],
     );
 
     const fetchRecommendations = async () => {
@@ -152,44 +111,12 @@ const RecommendedInternships = () => {
             setLoading(true);
             setError(null);
 
-            // Call the internship match endpoint (old working endpoint)
-            // Fetch max allowed recommendations, then filter/sort client-side
             const response = await apiClient.get('/internship/match', {
                 params: { top_k: 50 }, // Max allowed by endpoint
             });
-
-            // Store unfiltered data
-            const allItems = response.data || [];
-            setAllRecommendations(allItems);
-
-            // Apply client-side filtering and sorting
-            let filteredItems = applyFilters(allItems);
-            let sortedItems = applySorting(filteredItems);
-
-            // Apply pagination
-            const startIndex = (page - 1) * pageSize;
-            const endIndex = startIndex + pageSize;
-            const paginatedItems = sortedItems.slice(startIndex, endIndex);
-
-            setRecommendations(paginatedItems);
-            setTotal(sortedItems.length);
-            setTotalPages(Math.ceil(sortedItems.length / pageSize));
-
-            // Extract unique skills for filter options
-            const skills = new Set();
-            allItems.forEach((item) => {
-                item.required_skills?.forEach((skill) => skills.add(skill));
-            });
-            setAvailableSkills(Array.from(skills).sort());
-
-            if (paginatedItems.length === 0 && sortedItems.length > 0) {
-                setPage(1); // Reset to first page if current page is empty
-            }
+            setAllRecommendations(response.data || []);
         } catch (err) {
             console.error('Error fetching recommendations:', err);
-            console.error('Error response:', err.response);
-            console.error('Error status:', err.response?.status);
-            console.error('Error data:', err.response?.data);
 
             // Handle different error response formats
             let errorMessage = 'Failed to fetch recommendations';
@@ -208,36 +135,10 @@ const RecommendedInternships = () => {
             }
 
             setError(errorMessage);
-
-            if (err.response?.status === 404) {
-                toast.error('Please upload your resume first to get recommendations');
-            } else if (err.response?.status === 403) {
-                toast.error('You must be logged in as a student to view recommendations');
-            } else {
-                toast.error(errorMessage);
-            }
         } finally {
             setLoading(false);
         }
     };
-
-    // Re-apply filters and sorting when they change (without re-fetching from API)
-    useEffect(() => {
-        if (allRecommendations.length === 0) return;
-
-        // Apply client-side filtering and sorting to existing data
-        let filteredItems = applyFilters(allRecommendations);
-        let sortedItems = applySorting(filteredItems);
-
-        // Apply pagination
-        const startIndex = (page - 1) * pageSize;
-        const endIndex = startIndex + pageSize;
-        const paginatedItems = sortedItems.slice(startIndex, endIndex);
-
-        setRecommendations(paginatedItems);
-        setTotal(sortedItems.length);
-        setTotalPages(Math.ceil(sortedItems.length / pageSize));
-    }, [allRecommendations, applyFilters, applySorting, page, pageSize]);
 
     const handleFilterChange = (newFilters) => {
         setFilters(newFilters);
@@ -250,7 +151,6 @@ const RecommendedInternships = () => {
             maxScore: 100,
             skills: [],
             location: '',
-            experienceLevel: '',
             daysPosted: '',
         });
         setPage(1);
@@ -272,141 +172,112 @@ const RecommendedInternships = () => {
         setPage(1); // Reset to first page when page size changes
     };
 
+    const nothingFetched = allRecommendations.length === 0;
+
     return (
         <Layout>
-            <Container maxWidth="lg">
-                <Paper
-                    elevation={0}
-                    sx={{
-                        p: 4,
-                        mb: 4,
-                        borderRadius: 4,
-                        background: 'rgba(255, 255, 255, 0.95)',
-                        backdropFilter: 'blur(20px)',
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
-                    }}
+            <PageHeader title="Recommended">Internships that fit your resume, best match first.</PageHeader>
+
+            {loading && <RowsSkeleton rows={4} height={130} />}
+            {!loading && error && (
+                <Alert
+                    severity="error"
+                    action={
+                        error.includes('resume') ? (
+                            <Button color="inherit" size="small" component={Link} to="/resume-intelligence">
+                                Upload resume
+                            </Button>
+                        ) : (
+                            <Button color="inherit" size="small" onClick={fetchRecommendations}>
+                                Try again
+                            </Button>
+                        )
+                    }
                 >
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            flexDirection: { xs: 'column', sm: 'row' },
-                            alignItems: { xs: 'flex-start', sm: 'center' },
-                        }}
-                    >
-                        <Box
-                            sx={{
-                                width: 80,
-                                height: 80,
-                                flexShrink: 0,
-                                borderRadius: 3,
-                                background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                mr: { xs: 0, sm: 3 },
-                                mb: { xs: 2, sm: 0 },
-                                boxShadow: '0 8px 24px rgba(240, 147, 251, 0.3)',
-                            }}
-                        >
-                            <TrendingUpIcon sx={{ fontSize: 48, color: 'white' }} />
-                        </Box>
-                        <Box>
-                            <Typography
-                                variant="h4"
-                                sx={{
-                                    fontWeight: 800,
-                                    color: '#1a1a1a',
-                                    mb: 1,
-                                    letterSpacing: '-0.5px',
-                                    fontSize: { xs: '1.6rem', sm: '2.125rem' },
-                                }}
-                            >
-                                AI-Powered Recommendations
-                            </Typography>
-                            <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 500 }}>
-                                Personalized internship matches based on your skills and experience
-                            </Typography>
-                        </Box>
-                    </Box>
-                </Paper>
-
-                {loading && (
-                    <Box>
-                        <InternshipListSkeleton count={6} />
-                    </Box>
-                )}
-
-                {!loading && error && (
-                    <Alert
-                        severity="error"
-                        sx={{ mb: 3 }}
-                        action={
-                            error.includes('resume') ? (
-                                <Button color="inherit" size="small" onClick={() => navigate('/upload-resume')}>
-                                    Upload Resume
-                                </Button>
-                            ) : (
-                                <Button color="inherit" size="small" onClick={fetchRecommendations}>
-                                    Retry
-                                </Button>
-                            )
-                        }
-                    >
-                        {error}
-                    </Alert>
-                )}
-
-                {/* Show filters when there are recommendations OR after initial load */}
-                {!loading && !error && allRecommendations.length > 0 && (
-                    <>
-                        <FilterPanel
-                            filters={filters}
-                            onFilterChange={handleFilterChange}
-                            onClear={handleClearFilters}
-                            availableSkills={availableSkills}
-                            showLocation={true}
-                            showDaysPosted={true}
-                        />
-
-                        <SortControls sortBy={sortBy} sortOrder={sortOrder} onSortChange={handleSortChange} />
-                    </>
-                )}
-
-                {!loading && !error && recommendations.length === 0 && total === 0 && (
-                    <NoRecommendations
-                        filters={filters}
-                        allRecommendations={allRecommendations}
-                        navigate={navigate}
-                        fetchRecommendations={fetchRecommendations}
-                        handleClearFilters={handleClearFilters}
+                    {error}
+                </Alert>
+            )}
+            {!loading && !error && !nothingFetched && (
+                <FilterPanel
+                    filters={filters}
+                    onFilterChange={handleFilterChange}
+                    onClear={handleClearFilters}
+                    availableSkills={availableSkills}
+                    actions={<SortControls sortBy={sortBy} sortOrder={sortOrder} onSortChange={handleSortChange} />}
+                />
+            )}
+            {!loading && !error && total === 0 && nothingFetched && (
+                <EmptyState
+                    title="No matches yet"
+                    action={
+                        <>
+                            <Button variant="contained" component={Link} to="/resume-intelligence">
+                                Upload resume
+                            </Button>
+                            <Button variant="outlined" onClick={fetchRecommendations}>
+                                Check again
+                            </Button>
+                        </>
+                    }
+                >
+                    Matches come from the skills in your resume. If you just uploaded one, give it a moment.
+                </EmptyState>
+            )}
+            {!loading && !error && total === 0 && !nothingFetched && (
+                <EmptyState
+                    title="Nothing fits these filters"
+                    action={
+                        <Button variant="outlined" onClick={handleClearFilters}>
+                            Show everything
+                        </Button>
+                    }
+                >
+                    {allRecommendations.length} internships are hidden by them.
+                </EmptyState>
+            )}
+            {!loading && !error && recommendations.length > 0 && (
+                <>
+                    <InternshipRows>
+                        {recommendations.map((internship) => (
+                            <InternshipRow
+                                key={internship.id}
+                                internship={internship}
+                                ownSkills={ownSkills}
+                                aside={<MatchScore score={internship.match_score || 0} />}
+                                actions={
+                                    internship.has_applied ? (
+                                        <AppliedMark />
+                                    ) : (
+                                        <Button variant="contained" onClick={() => setChosen(internship)}>
+                                            Apply
+                                        </Button>
+                                    )
+                                }
+                            />
+                        ))}
+                    </InternshipRows>
+                    <PaginationControls
+                        page={currentPage}
+                        totalPages={totalPages}
+                        pageSize={pageSize}
+                        total={total}
+                        onPageChange={handlePageChange}
+                        onPageSizeChange={handlePageSizeChange}
+                        pageSizeOptions={PAGE_SIZES}
                     />
-                )}
+                </>
+            )}
 
-                {!loading && !error && recommendations.length > 0 && (
-                    <>
-                        {/* Results */}
-                        <Grid container spacing={3}>
-                            {recommendations.map((internship, index) => (
-                                <Grid size={{ xs: 12 }} key={internship.id} sx={{ display: 'flex' }}>
-                                    <RecommendationCard internship={internship} index={index} />
-                                </Grid>
-                            ))}
-                        </Grid>
-
-                        {/* Pagination Controls */}
-                        <PaginationControls
-                            page={page}
-                            totalPages={totalPages}
-                            pageSize={pageSize}
-                            total={total}
-                            onPageChange={handlePageChange}
-                            onPageSizeChange={handlePageSizeChange}
-                        />
-                    </>
-                )}
-
-                {!loading && !error && total > 0 && recommendations.length > 0 && <ResumeTip />}
-            </Container>
+            <InternshipApplicationDialog
+                open={Boolean(chosen)}
+                onClose={() => setChosen(null)}
+                internship={chosen}
+                onSuccess={(result) => {
+                    setNotice(result.message);
+                    fetchRecommendations();
+                }}
+            />
+            <Notice open={Boolean(notice)} message={notice} severity="success" onClose={() => setNotice('')} />
         </Layout>
     );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
 import ResumeIntelligence from '../ResumeIntelligence';
@@ -48,25 +48,28 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
-test('lists the student resumes with their top skills', async () => {
-    fakeBackend([['get', '/resume/my-resumes', RESUMES]]);
+test("lists the student's resumes and opens on the one in use", async () => {
+    const calls = fakeBackend([
+        ['get', '/resume/my-resumes', RESUMES],
+        ['get', '/resume/5/parsed-data', { structured_data: PARSED }],
+    ]);
     renderAt(<ResumeIntelligence />, '/resume-intelligence');
 
     expect(await screen.findByText('asha_cv.pdf')).toBeInTheDocument();
     expect(screen.getByText('asha_old.pdf')).toBeInTheDocument();
-    expect(screen.getByText('+1')).toBeInTheDocument();
-    expect(screen.getByText('Select a Resume to View Analysis')).toBeInTheDocument();
+    expect(await screen.findByText('Backend developer who ships FastAPI services.')).toBeInTheDocument();
+    // Looking at it changes nothing on the server
+    expect(calls.every((c) => c.method === 'get')).toBe(true);
 });
 
 test('shows the empty state when there are no resumes', async () => {
     fakeBackend([['get', '/resume/my-resumes', []]]);
     renderAt(<ResumeIntelligence />, '/resume-intelligence');
 
-    expect(await screen.findByText('Ready to Analyze Your Resume')).toBeInTheDocument();
+    expect(await screen.findByText('What we read from your resume shows up here.')).toBeInTheDocument();
 });
 
 test('opening a resume activates it, shows the analysis and saves skills to the profile', async () => {
@@ -82,9 +85,9 @@ test('opening a resume activates it, shows the analysis and saves skills to the 
 
     expect(await screen.findByText('Backend developer who ships FastAPI services.')).toBeInTheDocument();
     expect(screen.getByText('Intern at Acme')).toBeInTheDocument();
-    expect(screen.getByText('Anna University - 2025')).toBeInTheDocument();
-    expect(screen.getByText('1.5 years total experience')).toBeInTheDocument();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('✅ Resume activated and profile updated!'));
+    expect(screen.getByText('Anna University, 2025')).toBeInTheDocument();
+    expect(screen.getByText('Experience, 1.5 years')).toBeInTheDocument();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('This resume is now in use'));
     expect(calls.find((c) => c.path === '/students/profile').body).toEqual({
         skills: ['Python', 'FastAPI', 'Leadership'],
         total_experience_years: 1.5,
@@ -112,51 +115,41 @@ test('deleting asks for confirmation first', async () => {
     ]);
     renderAt(<ResumeIntelligence />, '/resume-intelligence');
     await screen.findByText('asha_old.pdf');
-    // eslint-disable-next-line testing-library/no-node-access
-    const deleteButtons = screen.getAllByTestId('DeleteIcon').map((icon) => icon.closest('button'));
+    const deleteOld = screen.getByRole('button', { name: 'Delete asha_old.pdf' });
 
-    userEvent.click(deleteButtons[1]);
+    userEvent.click(deleteOld);
     expect(calls.some((c) => c.method === 'delete')).toBe(false);
 
-    userEvent.click(deleteButtons[1]);
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Resume deleted successfully'));
+    userEvent.click(deleteOld);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Resume deleted'));
     expect(confirm).toHaveBeenCalledWith('Are you sure you want to delete "asha_old.pdf"?');
     expect(calls.filter((c) => c.path === '/resume/my-resumes')).toHaveLength(2);
 });
 
-test('uploading a new resume parses it with AI', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+test('uploading a new resume reads it, without making the student wait longer than the server takes', async () => {
     const calls = fakeBackend([
         ['get', '/resume/my-resumes', []],
         ['post', '/filter/parse-resume', { structured_data: PARSED, processing_details: { skills_extracted: 3 } }],
         ['put', '/students/profile', { message: 'ok' }],
     ]);
-    const { container } = renderAt(<ResumeIntelligence />, '/resume-intelligence');
-    await screen.findByText('Ready to Analyze Your Resume');
+    renderAt(<ResumeIntelligence />, '/resume-intelligence');
+    await screen.findByText('What we read from your resume shows up here.');
 
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
-    const input = container.querySelector('#resume-upload');
+    const input = screen.getByLabelText('Choose file');
     fireEvent.change(input, { target: { files: [new File(['%PDF'], 'new_cv.pdf', { type: 'application/pdf' })] } });
-    userEvent.click(screen.getByRole('button', { name: /Parse Resume with AI/ }));
-
-    for (let i = 0; i < 10; i += 1) {
-        await act(async () => {
-            vi.advanceTimersByTime(1500);
-        });
-    }
+    userEvent.click(screen.getByRole('button', { name: 'Read resume' }));
 
     expect(await screen.findByText('Backend developer who ships FastAPI services.')).toBeInTheDocument();
-    expect(toast.success).toHaveBeenCalledWith('✨ Resume parsed and profile updated successfully!');
+    expect(toast.success).toHaveBeenCalledWith('Resume read, and your profile is up to date');
     expect(calls.find((c) => c.path === '/filter/parse-resume').body).toBeInstanceOf(FormData);
 });
 
 test('rejects files that are not resumes', async () => {
     fakeBackend([['get', '/resume/my-resumes', []]]);
-    const { container } = renderAt(<ResumeIntelligence />, '/resume-intelligence');
-    await screen.findByText('Ready to Analyze Your Resume');
+    renderAt(<ResumeIntelligence />, '/resume-intelligence');
+    await screen.findByText('What we read from your resume shows up here.');
 
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
-    const input = container.querySelector('#resume-upload');
+    const input = screen.getByLabelText('Choose file');
     fireEvent.change(input, { target: { files: [new File(['x'], 'photo.png', { type: 'image/png' })] } });
 
     expect(toast.error).toHaveBeenCalledWith('Please upload a PDF, DOCX, DOC, or TXT file');
