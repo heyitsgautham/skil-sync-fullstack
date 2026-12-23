@@ -1,23 +1,17 @@
-import { useState, useEffect } from 'react';
-import {
-    Container,
-    Box,
-    Typography,
-    Paper,
-    Alert,
-    CircularProgress,
-    Grid,
-    TextField,
-    InputAdornment,
-    Snackbar,
-} from '@mui/material';
+import { useEffect, useState } from 'react';
 import SearchIcon from '@mui/icons-material/Search';
-import apiClient from '../services/api';
-import Layout from '../components/Layout';
+import { Alert, Button, InputAdornment, TextField, Typography } from '@mui/material';
+import { Link } from 'react-router-dom';
 import InternshipApplicationDialog from '../components/InternshipApplicationDialog';
-import InternshipCard from './internshipList/InternshipCard';
-import EditInternshipDialog from './internshipList/EditInternshipDialog';
+import InternshipRow, { AppliedMark, InternshipRows } from '../components/InternshipRow';
+import Layout from '../components/Layout';
+import EmptyState from '../components/ui/EmptyState';
+import Notice from '../components/ui/Notice';
+import PageHeader from '../components/ui/PageHeader';
+import RowsSkeleton from '../components/ui/RowsSkeleton';
+import apiClient from '../services/api';
 import DeleteInternshipDialog from './internshipList/DeleteInternshipDialog';
+import EditInternshipDialog from './internshipList/EditInternshipDialog';
 import InternshipDetailsDialog from './internshipList/InternshipDetailsDialog';
 
 // The internships a student already applied to, so the list does not offer a form the API will refuse
@@ -31,7 +25,18 @@ const fetchAppliedIds = async () => {
     }
 };
 
+// The student's own skills, so each posting can mark the ones they have. Unknown skills mark nothing.
+const fetchOwnSkills = async () => {
+    try {
+        return (await apiClient.get('/profile/me')).data.skills || undefined;
+    } catch (err) {
+        console.error('Error fetching profile:', err);
+        return undefined;
+    }
+};
+
 const InternshipList = () => {
+    const [ownSkills, setOwnSkills] = useState();
     const [internships, setInternships] = useState([]);
     const [filteredInternships, setFilteredInternships] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -93,6 +98,7 @@ const InternshipList = () => {
             setFilteredInternships(response.data);
             if (role === 'student') {
                 fetchAppliedIds().then(setAppliedIds);
+                fetchOwnSkills().then(setOwnSkills);
             }
         } catch (err) {
             console.error('Error fetching internships:', err);
@@ -180,137 +186,154 @@ const InternshipList = () => {
         }
     };
 
+    const isCompany = userRole === 'company';
+    const postButton = (
+        <Button variant="contained" component={Link} to="/internships/create">
+            Post an internship
+        </Button>
+    );
+
+    const actionsFor = (internship) => {
+        const details = (
+            <Button variant="outlined" onClick={() => handleViewDetails(internship)}>
+                Details
+            </Button>
+        );
+        if (userRole === 'admin') {
+            return (
+                <>
+                    {details}
+                    <Button variant="outlined" onClick={() => handleEditClick(internship)}>
+                        Edit
+                    </Button>
+                    <Button
+                        variant="outlined"
+                        color="error"
+                        onClick={() => handleDeleteClick(internship)}
+                        sx={{ color: 'error.main' }}
+                    >
+                        Delete
+                    </Button>
+                </>
+            );
+        }
+        if (isCompany) {
+            return (
+                <>
+                    {details}
+                    <Button variant="outlined" component={Link} to={`/intelligent-ranking?internship=${internship.id}`}>
+                        Compare candidates
+                    </Button>
+                </>
+            );
+        }
+        const applied = appliedIds.has(internship.id);
+        return (
+            <>
+                {details}
+                {applied ? (
+                    <AppliedMark />
+                ) : (
+                    <Button variant="contained" onClick={() => handleApply(internship)}>
+                        Apply
+                    </Button>
+                )}
+            </>
+        );
+    };
+
     return (
         <Layout>
-            <Container maxWidth="lg">
-                {/* Search Section */}
-                <Paper
-                    elevation={0}
-                    sx={{
-                        p: 3,
-                        mb: 4,
-                        borderRadius: 4,
-                        background: 'rgba(255, 255, 255, 0.95)',
-                        backdropFilter: 'blur(20px)',
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
-                        border: '1px solid rgba(255,255,255,0.3)',
-                    }}
+            <PageHeader title={isCompany ? 'Internships' : 'All internships'} actions={isCompany && postButton} />
+            <TextField
+                fullWidth
+                size="small"
+                type="search"
+                placeholder="Search by title, company, skill or location"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                sx={{ maxWidth: 460, mb: 2 }}
+                slotProps={{
+                    htmlInput: { 'aria-label': 'Search internships' },
+                    input: {
+                        startAdornment: (
+                            <InputAdornment position="start">
+                                <SearchIcon fontSize="small" />
+                            </InputAdornment>
+                        ),
+                    },
+                }}
+            />
+            {error && (
+                <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>
+                    {error}
+                </Alert>
+            )}
+            {loading && <RowsSkeleton rows={4} height={120} />}
+            {!loading && filteredInternships.length === 0 && !error && (
+                <EmptyState
+                    title={searchQuery ? 'Nothing matches that search' : 'No internships yet'}
+                    action={
+                        searchQuery ? (
+                            <Button variant="outlined" onClick={() => setSearchQuery('')}>
+                                Clear search
+                            </Button>
+                        ) : (
+                            isCompany && postButton
+                        )
+                    }
                 >
-                    <TextField
-                        fullWidth
-                        placeholder="Search by title, company, skills, location..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        InputProps={{
-                            startAdornment: (
-                                <InputAdornment position="start">
-                                    <SearchIcon sx={{ color: '#667eea' }} />
-                                </InputAdornment>
-                            ),
-                        }}
-                        sx={{
-                            '& .MuiOutlinedInput-root': {
-                                borderRadius: 3,
-                                backgroundColor: 'rgba(76, 175, 80, 0.05)',
-                                '&:hover fieldset': {
-                                    borderColor: '#4caf50',
-                                },
-                                '&.Mui-focused fieldset': {
-                                    borderColor: '#4caf50',
-                                },
-                            },
-                        }}
-                    />
-                </Paper>
+                    {!searchQuery &&
+                        (isCompany
+                            ? 'Post one with the skills you need, and students are ranked against them.'
+                            : 'New postings show up here.')}
+                </EmptyState>
+            )}
+            {!loading && filteredInternships.length > 0 && (
+                <>
+                    <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1.5 }}>
+                        {filteredInternships.length} {filteredInternships.length === 1 ? 'internship' : 'internships'}
+                    </Typography>
+                    <InternshipRows>
+                        {filteredInternships.map((internship) => (
+                            <InternshipRow
+                                key={internship.id}
+                                internship={isCompany ? { ...internship, company_name: undefined } : internship}
+                                ownSkills={ownSkills}
+                                actions={actionsFor(internship)}
+                            />
+                        ))}
+                    </InternshipRows>
+                </>
+            )}
 
-                {error && (
-                    <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }} onClose={() => setError('')}>
-                        {error}
-                    </Alert>
-                )}
-
-                {/* Internships List */}
-                {loading ? (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', p: 5 }}>
-                        <CircularProgress />
-                    </Box>
-                ) : filteredInternships.length === 0 ? (
-                    <Alert severity="info">
-                        {searchQuery
-                            ? 'No internships found matching your search.'
-                            : 'No internships available at the moment. Check back later!'}
-                    </Alert>
-                ) : (
-                    <>
-                        <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
-                            {userRole === 'company' ? 'My Posted Internships' : 'Browse Internships'}
-                            {' - '}
-                            {filteredInternships.length}{' '}
-                            {filteredInternships.length === 1 ? 'Internship' : 'Internships'}
-                            {' Found'}
-                        </Typography>
-                        <Grid container spacing={3}>
-                            {filteredInternships.map((internship) => (
-                                <Grid size={{ xs: 12, md: 6 }} key={internship.id} sx={{ display: 'flex' }}>
-                                    <InternshipCard
-                                        internship={internship}
-                                        userRole={userRole}
-                                        hasApplied={appliedIds.has(internship.id)}
-                                        handleApply={handleApply}
-                                        handleViewDetails={handleViewDetails}
-                                        handleEditClick={handleEditClick}
-                                        handleDeleteClick={handleDeleteClick}
-                                    />
-                                </Grid>
-                            ))}
-                        </Grid>
-                    </>
-                )}
-
-                {/* Application Dialog */}
-                <InternshipApplicationDialog
-                    open={applicationDialogOpen}
-                    onClose={() => setApplicationDialogOpen(false)}
-                    internship={selectedInternship}
-                    onSuccess={handleApplicationSuccess}
-                />
-
-                <EditInternshipDialog
-                    editDialogOpen={editDialogOpen}
-                    setEditDialogOpen={setEditDialogOpen}
-                    editFormData={editFormData}
-                    setEditFormData={setEditFormData}
-                    userRole={userRole}
-                    handleEditSubmit={handleEditSubmit}
-                />
-
-                <DeleteInternshipDialog
-                    deleteDialogOpen={deleteDialogOpen}
-                    setDeleteDialogOpen={setDeleteDialogOpen}
-                    internshipToDelete={internshipToDelete}
-                    handleDeleteConfirm={handleDeleteConfirm}
-                />
-
-                <InternshipDetailsDialog
-                    detailsDialogOpen={detailsDialogOpen}
-                    setDetailsDialogOpen={setDetailsDialogOpen}
-                    selectedInternship={selectedInternship}
-                    userRole={userRole}
-                    handleEditClick={handleEditClick}
-                />
-
-                {/* Success Snackbar */}
-                <Snackbar
-                    open={showSuccess}
-                    autoHideDuration={6000}
-                    onClose={handleCloseSuccess}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-                >
-                    <Alert onClose={handleCloseSuccess} severity="success" sx={{ width: '100%', borderRadius: 2 }}>
-                        {successMessage}
-                    </Alert>
-                </Snackbar>
-            </Container>
+            <InternshipApplicationDialog
+                open={applicationDialogOpen}
+                onClose={() => setApplicationDialogOpen(false)}
+                internship={selectedInternship}
+                onSuccess={handleApplicationSuccess}
+            />
+            <EditInternshipDialog
+                editDialogOpen={editDialogOpen}
+                setEditDialogOpen={setEditDialogOpen}
+                editFormData={editFormData}
+                setEditFormData={setEditFormData}
+                handleEditSubmit={handleEditSubmit}
+            />
+            <DeleteInternshipDialog
+                deleteDialogOpen={deleteDialogOpen}
+                setDeleteDialogOpen={setDeleteDialogOpen}
+                internshipToDelete={internshipToDelete}
+                handleDeleteConfirm={handleDeleteConfirm}
+            />
+            <InternshipDetailsDialog
+                detailsDialogOpen={detailsDialogOpen}
+                setDetailsDialogOpen={setDetailsDialogOpen}
+                selectedInternship={selectedInternship}
+                canEdit={userRole === 'company' || userRole === 'admin'}
+                handleEditClick={handleEditClick}
+            />
+            <Notice open={showSuccess} message={successMessage} severity="success" onClose={handleCloseSuccess} />
         </Layout>
     );
 };

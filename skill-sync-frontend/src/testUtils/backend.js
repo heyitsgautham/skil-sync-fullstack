@@ -22,7 +22,7 @@ const pathOf = (url) => {
 export function fakeBackend(routes) {
     const calls = [];
 
-    const respond = (method, url, body, config) => {
+    const respond = async (method, url, body, config) => {
         const path = pathOf(url);
         calls.push({ method, path, url, body, params: config?.params });
         const route = routes.find(
@@ -32,7 +32,8 @@ export function fakeBackend(routes) {
             return Promise.reject({ response: { status: 404, data: { detail: `No fake for ${method} ${path}` } } });
         }
         const handler = route[2];
-        const result = typeof handler === 'function' ? handler({ path, body, params: config?.params }) : handler;
+        // Awaited, so a test can hold an answer back and release it later
+        const result = typeof handler === 'function' ? await handler({ path, body, params: config?.params }) : handler;
         if (result && result.__error) {
             return Promise.reject({ response: { status: result.status, data: result.data } });
         }

@@ -15,6 +15,15 @@ from app.services.email_service import email_service
 from app.utils.security import get_current_user
 
 
+def matches_of_active_students(db: Session):
+    """Pre-computed matches a company may see. The ranking leaves out students an admin has turned off too."""
+    return (
+        db.query(StudentInternshipMatch)
+        .join(User, StudentInternshipMatch.student_id == User.id)
+        .filter(User.is_active == 1)
+    )
+
+
 @router.get("/job-email-stats")
 def get_job_email_stats(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """
@@ -42,9 +51,7 @@ def get_job_email_stats(db: Session = Depends(get_db), current_user: User = Depe
 
     for internship in internships:
         # Get ALL matched candidates for this internship (not just applicants)
-        all_matches = (
-            db.query(StudentInternshipMatch).filter(StudentInternshipMatch.internship_id == internship.id).all()
-        )
+        all_matches = matches_of_active_students(db).filter(StudentInternshipMatch.internship_id == internship.id).all()
 
         # Get applications to track tailored resumes
         applications = db.query(Application).filter(Application.internship_id == internship.id).all()
@@ -133,8 +140,8 @@ def send_job_email(
 
         # Get ALL matched candidates for all company internships
         matches_query = (
-            db.query(StudentInternshipMatch)
-            .join(Internship)
+            matches_of_active_students(db)
+            .join(Internship, StudentInternshipMatch.internship_id == Internship.id)
             .filter(Internship.company_id == current_user.id, Internship.is_active == 1)
         )
     else:
@@ -161,7 +168,7 @@ def send_job_email(
         internship_title = internship.title
 
         # Get ALL matched candidates for this internship
-        matches_query = db.query(StudentInternshipMatch).filter(StudentInternshipMatch.internship_id == internship_id)
+        matches_query = matches_of_active_students(db).filter(StudentInternshipMatch.internship_id == internship_id)
 
     all_matches = matches_query.all()
 

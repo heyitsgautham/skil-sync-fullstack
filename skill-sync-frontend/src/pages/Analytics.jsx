@@ -1,16 +1,43 @@
-import React, { useEffect, useState } from 'react';
-import { Container, Box, Typography, Paper, Grid, Card, CardContent, CircularProgress, Alert } from '@mui/material';
-import {
-    Analytics as AnalyticsIcon,
-    Person as PersonIcon,
-    Business as BusinessIcon,
-    Work as WorkIcon,
-    Description as DescriptionIcon,
-    TrendingUp as TrendingUpIcon,
-    AutoAwesome as AIIcon,
-} from '@mui/icons-material';
+import { useEffect, useState } from 'react';
+import { Alert, Box, Button, Typography } from '@mui/material';
 import Layout from '../components/Layout';
+import PageHeader from '../components/ui/PageHeader';
+import RowsSkeleton from '../components/ui/RowsSkeleton';
 import api from '../services/api';
+import { color } from '../theme';
+
+/** One count as part of a larger one, such as open internships out of all internships. */
+const Share = ({ name, part, whole, note }) => (
+    <Box component="li" sx={{ py: 2, borderBottom: `1px solid ${color.line}` }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, mb: 1 }}>
+            <Typography sx={{ fontWeight: 600 }}>{name}</Typography>
+            <Typography>
+                <Box component="span" sx={{ fontWeight: 700 }}>
+                    {part.toLocaleString()}
+                </Box>{' '}
+                <Box component="span" sx={{ color: color.muted }}>
+                    {note}
+                </Box>
+            </Typography>
+        </Box>
+        <Box
+            role="meter"
+            aria-label={name}
+            aria-valuenow={part}
+            aria-valuemin={0}
+            aria-valuemax={whole}
+            sx={{ height: 8, borderRadius: 4, background: color.line, overflow: 'hidden' }}
+        >
+            <Box
+                sx={{
+                    height: 1,
+                    width: `${whole ? Math.min(100, (part / whole) * 100) : 0}%`,
+                    background: color.accent,
+                }}
+            />
+        </Box>
+    </Box>
+);
 
 const Analytics = () => {
     const [loading, setLoading] = useState(true);
@@ -50,289 +77,70 @@ const Analytics = () => {
             });
         } catch (err) {
             console.error('Error fetching analytics:', err);
-            setError(err.response?.data?.detail || 'Failed to load analytics data');
+            setError(err.response?.data?.detail || 'Could not load analytics');
         } finally {
             setLoading(false);
         }
     };
 
-    const averageScoreText = stats.averageMatchScore === null ? 'N/A' : `${stats.averageMatchScore}%`;
-
-    const StatCard = ({ title, value, icon: Icon, color, gradient }) => (
-        <Card
-            elevation={0}
-            sx={{
-                height: '100%',
-                borderRadius: 4,
-                background: 'rgba(255, 255, 255, 0.95)',
-                backdropFilter: 'blur(20px)',
-                boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
-                border: '1px solid rgba(255,255,255,0.3)',
-                transition: 'all 0.3s ease',
-                '&:hover': {
-                    transform: 'translateY(-8px)',
-                    boxShadow: '0 16px 48px rgba(0,0,0,0.12)',
-                },
-            }}
-        >
-            <CardContent sx={{ p: 3 }}>
-                <Box
-                    sx={{
-                        width: 64,
-                        height: 64,
-                        borderRadius: 3,
-                        background: gradient,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        mb: 3,
-                        boxShadow: `0 8px 24px ${color}30`,
-                    }}
-                >
-                    <Icon sx={{ fontSize: 32, color: 'white' }} />
-                </Box>
-                <Typography
-                    variant="h3"
-                    sx={{
-                        fontWeight: 800,
-                        color: '#1a1a1a',
-                        mb: 1,
-                        letterSpacing: '-1px',
-                    }}
-                >
-                    {value.toLocaleString()}
-                </Typography>
-                <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 600 }}>
-                    {title}
-                </Typography>
-            </CardContent>
-        </Card>
-    );
-
-    if (loading) {
-        return (
-            <Layout>
-                <Container maxWidth="lg">
-                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-                        <CircularProgress size={60} />
-                    </Box>
-                </Container>
-            </Layout>
-        );
-    }
+    const { totalUsers, totalStudents, totalCompanies, totalAdmins, totalInternships, activeInternships } = stats;
 
     return (
         <Layout>
-            <Container maxWidth="lg">
-                <Paper
-                    elevation={0}
-                    sx={{
-                        p: 4,
-                        mb: 4,
-                        borderRadius: 4,
-                        background: 'rgba(255, 255, 255, 0.95)',
-                        backdropFilter: 'blur(20px)',
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
-                    }}
+            <PageHeader title="Analytics" />
+            {error && (
+                <Alert
+                    severity="error"
+                    action={
+                        <Button color="inherit" size="small" onClick={fetchAnalytics}>
+                            Try again
+                        </Button>
+                    }
                 >
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                        <Box
-                            sx={{
-                                width: 80,
-                                height: 80,
-                                borderRadius: 3,
-                                background: 'linear-gradient(135deg,#d32f2f 0%, #d32f2fdd 100% )',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                mr: 3,
-                                boxShadow: '0 8px 24px rgba(211, 10, 10, 0.3)',
-                            }}
-                        >
-                            <AnalyticsIcon sx={{ fontSize: 48, color: 'white' }} />
-                        </Box>
-                        <Box>
-                            <Typography
-                                variant="h4"
-                                sx={{
-                                    fontWeight: 800,
-                                    color: '#1a1a1a',
-                                    mb: 1,
-                                    letterSpacing: '-0.5px',
-                                }}
-                            >
-                                Analytics Dashboard
-                            </Typography>
-                            <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 500 }}>
-                                System statistics and platform insights
-                            </Typography>
-                        </Box>
+                    {error}
+                </Alert>
+            )}
+            {loading && <RowsSkeleton rows={5} />}
+            {!loading && !error && (
+                <Box sx={{ maxWidth: 720 }}>
+                    <Typography variant="h2">Average match</Typography>
+                    <Typography sx={{ fontSize: '2.5rem', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+                        {stats.averageMatchScore === null ? 'None yet' : `${stats.averageMatchScore}%`}
+                    </Typography>
+                    <Typography color="text.secondary">
+                        {stats.averageMatchScore === null
+                            ? 'No matches have been worked out.'
+                            : 'Across every student and internship.'}
+                    </Typography>
+
+                    <Typography variant="h2" sx={{ mt: 5, mb: 0.5 }}>
+                        Accounts, {totalUsers.toLocaleString()}
+                    </Typography>
+                    <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+                        <Share name="Students" part={totalStudents} whole={totalUsers} />
+                        <Share name="Companies" part={totalCompanies} whole={totalUsers} />
+                        <Share name="Admins" part={totalAdmins} whole={totalUsers} />
                     </Box>
-                </Paper>
 
-                {error && (
-                    <Alert severity="info" sx={{ mb: 4, borderRadius: 2 }}>
-                        {error}
-                    </Alert>
-                )}
-
-                <Grid container spacing={3}>
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <StatCard
-                            title="Total Users"
-                            value={stats.totalUsers}
-                            icon={PersonIcon}
-                            color="#667eea"
-                            gradient="linear-gradient(135deg, #667eea 0%, #764ba2 100%)"
+                    <Typography variant="h2" sx={{ mt: 5, mb: 0.5 }}>
+                        Activity
+                    </Typography>
+                    <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+                        <Share
+                            name="Open internships"
+                            part={activeInternships}
+                            whole={totalInternships}
+                            note={`of ${totalInternships.toLocaleString()}`}
                         />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <StatCard
-                            title="Students"
-                            value={stats.totalStudents}
-                            icon={PersonIcon}
-                            color="#11998e"
-                            gradient="linear-gradient(135deg, #11998e 0%, #38ef7d 100%)"
+                        <Share
+                            name="Resumes uploaded"
+                            part={stats.totalResumes}
+                            whole={Math.max(stats.totalResumes, totalStudents)}
+                            note={`from ${totalStudents.toLocaleString()} students`}
                         />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <StatCard
-                            title="Companies"
-                            value={stats.totalCompanies}
-                            icon={BusinessIcon}
-                            color="#f093fb"
-                            gradient="linear-gradient(135deg, #f093fb 0%, #f5576c 100%)"
-                        />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <StatCard
-                            title="Total Internships"
-                            value={stats.totalInternships}
-                            icon={WorkIcon}
-                            color="#4facfe"
-                            gradient="linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)"
-                        />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <StatCard
-                            title="Active Internships"
-                            value={stats.activeInternships}
-                            icon={TrendingUpIcon}
-                            color="#43e97b"
-                            gradient="linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)"
-                        />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                        <StatCard
-                            title="Resumes Uploaded"
-                            value={stats.totalResumes}
-                            icon={DescriptionIcon}
-                            color="#fa709a"
-                            gradient="linear-gradient(135deg, #fa709a 0%, #fee140 100%)"
-                        />
-                    </Grid>
-
-                    <Grid size={{ xs: 12 }}>
-                        <Card
-                            elevation={0}
-                            sx={{
-                                borderRadius: 4,
-                                background: 'rgba(255, 255, 255, 0.95)',
-                                backdropFilter: 'blur(20px)',
-                                boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
-                                border: '1px solid rgba(255,255,255,0.3)',
-                            }}
-                        >
-                            <CardContent sx={{ p: 4 }}>
-                                <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
-                                    <Box
-                                        sx={{
-                                            width: 56,
-                                            height: 56,
-                                            borderRadius: 2,
-                                            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            mr: 2,
-                                        }}
-                                    >
-                                        <AIIcon sx={{ fontSize: 32, color: 'white' }} />
-                                    </Box>
-                                    <Box>
-                                        <Typography variant="h5" sx={{ fontWeight: 700, mb: 0.5 }}>
-                                            AI Matching Performance
-                                        </Typography>
-                                        <Typography variant="body2" color="text.secondary">
-                                            Mean score across every student-internship match
-                                        </Typography>
-                                    </Box>
-                                </Box>
-
-                                <Box
-                                    sx={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                    }}
-                                >
-                                    <Box>
-                                        <Typography
-                                            variant="h2"
-                                            sx={{
-                                                fontWeight: 800,
-                                                background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                                                backgroundClip: 'text',
-                                                WebkitBackgroundClip: 'text',
-                                                WebkitTextFillColor: 'transparent',
-                                                letterSpacing: '-2px',
-                                            }}
-                                        >
-                                            {averageScoreText}
-                                        </Typography>
-                                        <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 600 }}>
-                                            Average Match Score
-                                        </Typography>
-                                        {stats.averageMatchScore === null && (
-                                            <Typography variant="body2" color="text.secondary">
-                                                No student-internship matches computed yet
-                                            </Typography>
-                                        )}
-                                    </Box>
-                                    <Box
-                                        sx={{
-                                            width: 120,
-                                            height: 120,
-                                            borderRadius: '50%',
-                                            background:
-                                                'linear-gradient(135deg, rgba(102, 126, 234, 0.15) 0%, rgba(118, 75, 162, 0.15) 100%)',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            border: '3px solid rgba(102, 126, 234, 0.3)',
-                                        }}
-                                    >
-                                        <Typography
-                                            variant="h4"
-                                            sx={{
-                                                fontWeight: 800,
-                                                color: '#667eea',
-                                            }}
-                                        >
-                                            {averageScoreText}
-                                        </Typography>
-                                    </Box>
-                                </Box>
-                            </CardContent>
-                        </Card>
-                    </Grid>
-                </Grid>
-            </Container>
+                    </Box>
+                </Box>
+            )}
         </Layout>
     );
 };

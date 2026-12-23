@@ -117,6 +117,20 @@ def test_discovery_ranking_marks_applicants(client, matched, company, auth_heade
     assert applied[matched.students["asha"].id] is False
 
 
+def test_discovery_filters_reach_past_the_limit(client, matched, company):
+    url = f"{API}/rank-candidates/{matched.backend.id}"
+    everyone = client.post(url, headers=company).json()["ranked_candidates"]
+    lowest = everyone[-1]
+    assert lowest["match_score"] < everyone[0]["match_score"]
+
+    body = client.post(
+        url, params={"limit": 1, "max_match_score": min(lowest["match_score"], 100)}, headers=company
+    ).json()
+
+    assert [c["candidate_id"] for c in body["ranked_candidates"]] == [lowest["candidate_id"]]
+    assert body["total_before_filter"] == len(everyone)
+
+
 def test_discovery_ranking_without_precomputed_matches(client, seeded, auth_headers):
     body = client.post(f"{API}/rank-candidates/{seeded.backend.id}", headers=auth_headers(seeded.company)).json()
     assert body["total_candidates"] == 0

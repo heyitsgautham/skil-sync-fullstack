@@ -1,34 +1,32 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogActions,
-    Button,
-    Typography,
     Box,
-    Chip,
-    Divider,
-    Alert,
-    CircularProgress,
+    Button,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    Link,
     Table,
     TableBody,
     TableCell,
     TableContainer,
     TableHead,
     TableRow,
-    Paper,
-    Link,
+    Typography,
 } from '@mui/material';
-import WarningIcon from '@mui/icons-material/Warning';
-import LinkedInIcon from '@mui/icons-material/LinkedIn';
-import GitHubIcon from '@mui/icons-material/GitHub';
-import PhoneIcon from '@mui/icons-material/Phone';
-import EmailIcon from '@mui/icons-material/Email';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../services/apiConfig';
+import RowsSkeleton from './ui/RowsSkeleton';
 
+const REASONS = {
+    same_mobile: 'Same phone number',
+    same_linkedin: 'Same LinkedIn profile',
+    same_github: 'Same GitHub profile',
+};
+
+/** Candidates who share a phone number or profile, side by side, so a company can tell a duplicate from a mistake. */
 const FlaggedCandidatesModal = ({ open, onClose, candidateId, flaggedWith, flagReasons }) => {
     const [loading, setLoading] = useState(false);
     const [candidatesData, setcandidatesData] = useState([]);
@@ -84,37 +82,6 @@ const FlaggedCandidatesModal = ({ open, onClose, candidateId, flaggedWith, flagR
         }
     }, [open, candidateId, flaggedWith, fetchFlaggedCandidatesDetails]);
 
-    const getReasonIcon = (reason) => {
-        switch (reason) {
-            case 'same_mobile':
-                return <PhoneIcon sx={{ fontSize: 16, mr: 0.5 }} />;
-            case 'same_linkedin':
-                return <LinkedInIcon sx={{ fontSize: 16, mr: 0.5 }} />;
-            case 'same_github':
-                return <GitHubIcon sx={{ fontSize: 16, mr: 0.5 }} />;
-            default:
-                return null;
-        }
-    };
-
-    const getReasonLabel = (reason) => {
-        const labels = {
-            same_mobile: 'Same Mobile Number',
-            same_linkedin: 'Same LinkedIn',
-            same_github: 'Same GitHub',
-        };
-        return labels[reason] || reason;
-    };
-
-    const getReasonColor = (reason) => {
-        const colors = {
-            same_mobile: '#f44336',
-            same_linkedin: '#0077B5',
-            same_github: '#333',
-        };
-        return colors[reason] || '#757575';
-    };
-
     // Group candidates by flag reasons
     const groupCandidatesByReason = () => {
         const groups = {};
@@ -145,203 +112,67 @@ const FlaggedCandidatesModal = ({ open, onClose, candidateId, flaggedWith, flagR
 
     const groupedCandidates = loading ? {} : groupCandidatesByReason();
 
+    const profile = (url) =>
+        url ? (
+            <Link href={normalizeUrl(url)} target="_blank" rel="noopener noreferrer">
+                View profile
+            </Link>
+        ) : (
+            'None'
+        );
+
     return (
-        <Dialog
-            open={open}
-            onClose={onClose}
-            maxWidth="lg"
-            fullWidth
-            PaperProps={{
-                sx: {
-                    borderRadius: 2,
-                    maxHeight: '90vh',
-                },
-            }}
-        >
-            <DialogTitle>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <WarningIcon sx={{ color: '#f44336', fontSize: 30 }} />
-                    <Typography variant="h5" fontWeight="bold">
-                        Flagged Candidates
-                    </Typography>
-                </Box>
-            </DialogTitle>
-
-            <DialogContent dividers>
-                {loading ? (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-                        <CircularProgress />
+        <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth aria-labelledby="flagged-title">
+            <DialogTitle id="flagged-title">Possible duplicates</DialogTitle>
+            <DialogContent>
+                <Typography color="text.secondary">
+                    These candidates gave the same contact details. It can be one person applying twice, or a typing
+                    mistake.
+                </Typography>
+                {loading && (
+                    <Box sx={{ mt: 2 }}>
+                        <RowsSkeleton rows={3} height={44} />
                     </Box>
-                ) : (
-                    <>
-                        <Alert severity="warning" sx={{ mb: 3 }}>
-                            <Typography variant="body2" fontWeight="bold">
-                                ⚠️ Duplicate Information Detected
-                            </Typography>
-                            <Typography variant="body2">
-                                The following candidates share identical contact information, which may indicate
-                                duplicate profiles or fraudulent applications.
-                            </Typography>
-                        </Alert>
-
-                        {Object.entries(groupedCandidates).map(([reason, candidates], groupIndex) => (
-                            <Box key={reason} sx={{ mb: 4 }}>
-                                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2, gap: 1 }}>
-                                    {getReasonIcon(reason)}
-                                    <Typography variant="h6" fontWeight="bold">
-                                        {getReasonLabel(reason)}
-                                    </Typography>
-                                    <Chip
-                                        label={`${candidates.length} candidates`}
-                                        size="small"
-                                        sx={{
-                                            backgroundColor: getReasonColor(reason),
-                                            color: 'white',
-                                            fontWeight: 'bold',
-                                        }}
-                                    />
-                                </Box>
-
-                                <TableContainer component={Paper} variant="outlined">
-                                    <Table>
-                                        <TableHead>
-                                            <TableRow sx={{ backgroundColor: '#f5f5f5' }}>
-                                                <TableCell>
-                                                    <strong>Name</strong>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <strong>Email</strong>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <strong>Phone</strong>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <strong>LinkedIn</strong>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <strong>GitHub</strong>
-                                                </TableCell>
-                                            </TableRow>
-                                        </TableHead>
-                                        <TableBody>
-                                            {candidates.map((candidate) => (
-                                                <TableRow
-                                                    key={candidate.candidate_id}
-                                                    sx={{
-                                                        backgroundColor:
-                                                            candidate.candidate_id === candidateId
-                                                                ? '#fff3e0'
-                                                                : 'transparent',
-                                                        '&:hover': { backgroundColor: '#f5f5f5' },
-                                                    }}
-                                                >
-                                                    <TableCell>
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                            {candidate.candidate_name}
-                                                            {candidate.candidate_id === candidateId && (
-                                                                <Chip label="Current" size="small" color="primary" />
-                                                            )}
-                                                        </Box>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                                            <EmailIcon sx={{ fontSize: 16, color: '#666' }} />
-                                                            <Typography variant="body2">{candidate.email}</Typography>
-                                                        </Box>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                                            <PhoneIcon
-                                                                sx={{
-                                                                    fontSize: 16,
-                                                                    color:
-                                                                        reason === 'same_mobile' ? '#f44336' : '#666',
-                                                                }}
-                                                            />
-                                                            <Typography
-                                                                variant="body2"
-                                                                sx={{
-                                                                    fontWeight:
-                                                                        reason === 'same_mobile' ? 'bold' : 'normal',
-                                                                    color:
-                                                                        reason === 'same_mobile'
-                                                                            ? '#f44336'
-                                                                            : 'inherit',
-                                                                }}
-                                                            >
-                                                                {candidate.phone || 'N/A'}
-                                                            </Typography>
-                                                        </Box>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        {candidate.linkedin_url ? (
-                                                            <Link
-                                                                href={normalizeUrl(candidate.linkedin_url)}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                sx={{
-                                                                    display: 'flex',
-                                                                    alignItems: 'center',
-                                                                    gap: 0.5,
-                                                                    color:
-                                                                        reason === 'same_linkedin'
-                                                                            ? '#f44336'
-                                                                            : '#0077B5',
-                                                                    fontWeight:
-                                                                        reason === 'same_linkedin' ? 'bold' : 'normal',
-                                                                    textDecoration: 'none',
-                                                                    '&:hover': { textDecoration: 'underline' },
-                                                                }}
-                                                            >
-                                                                <LinkedInIcon sx={{ fontSize: 16 }} />
-                                                                View Profile
-                                                            </Link>
-                                                        ) : (
-                                                            <Typography variant="body2" color="text.secondary">
-                                                                N/A
-                                                            </Typography>
-                                                        )}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        {candidate.github_url ? (
-                                                            <Link
-                                                                href={normalizeUrl(candidate.github_url)}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                sx={{
-                                                                    display: 'flex',
-                                                                    alignItems: 'center',
-                                                                    gap: 0.5,
-                                                                    color:
-                                                                        reason === 'same_github' ? '#f44336' : '#333',
-                                                                    fontWeight:
-                                                                        reason === 'same_github' ? 'bold' : 'normal',
-                                                                    textDecoration: 'none',
-                                                                    '&:hover': { textDecoration: 'underline' },
-                                                                }}
-                                                            >
-                                                                <GitHubIcon sx={{ fontSize: 16 }} />
-                                                                View Profile
-                                                            </Link>
-                                                        ) : (
-                                                            <Typography variant="body2" color="text.secondary">
-                                                                N/A
-                                                            </Typography>
-                                                        )}
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </TableContainer>
-
-                                {groupIndex < Object.keys(groupedCandidates).length - 1 && <Divider sx={{ my: 3 }} />}
-                            </Box>
-                        ))}
-                    </>
                 )}
+                {Object.entries(groupedCandidates).map(([reason, candidates]) => (
+                    <Box key={reason} sx={{ mt: 3 }}>
+                        <Typography variant="h3">{REASONS[reason] || reason}</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                            {candidates.length} candidates
+                        </Typography>
+                        <TableContainer>
+                            <Table size="small" sx={{ mt: 1, minWidth: 620 }}>
+                                <TableHead>
+                                    <TableRow>
+                                        {['Name', 'Email', 'Phone', 'LinkedIn', 'GitHub'].map((heading) => (
+                                            <TableCell key={heading}>{heading}</TableCell>
+                                        ))}
+                                    </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                    {candidates.map((candidate) => (
+                                        <TableRow
+                                            key={candidate.candidate_id}
+                                            selected={candidate.candidate_id === candidateId}
+                                        >
+                                            <TableCell>
+                                                <Box component="span" sx={{ fontWeight: 600 }}>
+                                                    {candidate.candidate_name}
+                                                </Box>
+                                                {candidate.candidate_id === candidateId && ' (this one)'}
+                                            </TableCell>
+                                            <TableCell>{candidate.email}</TableCell>
+                                            <TableCell>{candidate.phone || 'None'}</TableCell>
+                                            <TableCell>{profile(candidate.linkedin_url)}</TableCell>
+                                            <TableCell>{profile(candidate.github_url)}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </TableContainer>
+                    </Box>
+                ))}
             </DialogContent>
-
             <DialogActions>
                 <Button onClick={onClose} variant="contained">
                     Close

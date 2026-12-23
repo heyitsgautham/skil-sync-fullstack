@@ -1,18 +1,6 @@
-import React from 'react';
-import {
-    Box,
-    Typography,
-    Button,
-    Alert,
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogContentText,
-    DialogActions,
-} from '@mui/material';
-import { DeleteForever as DeleteIcon, CloudUpload as ReindexIcon, Warning as WarningIcon } from '@mui/icons-material';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 
-/** Confirmation dialogs for clearing ChromaDB and re-indexing every resume. */
+/** Confirmation dialogs for clearing the matching data and for reading every resume again. */
 const AdminDialogs = ({
     clearChromaDialog,
     setClearChromaDialog,
@@ -23,95 +11,52 @@ const AdminDialogs = ({
     handleReindexAllStudents,
 }) => (
     <>
-        {/* Clear ChromaDB Confirmation Dialog */}
-        <Dialog open={clearChromaDialog} onClose={() => setClearChromaDialog(false)} maxWidth="sm" fullWidth>
-            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, color: '#c53030' }}>
-                <WarningIcon />
-                Clear All ChromaDB Embeddings
-            </DialogTitle>
+        <Dialog
+            open={clearChromaDialog}
+            onClose={() => setClearChromaDialog(false)}
+            maxWidth="xs"
+            fullWidth
+            aria-labelledby="clear-title"
+        >
+            <DialogTitle id="clear-title">Clear all matching data?</DialogTitle>
             <DialogContent>
-                <DialogContentText sx={{ mb: 2 }}>
-                    <strong>⚠️ WARNING:</strong> This will permanently DELETE:
+                <DialogContentText>
+                    This deletes {(systemStatus?.matches?.total || 0).toLocaleString()} matches and the search data for{' '}
+                    {(systemStatus?.resumes?.with_embeddings || 0).toLocaleString()} resumes. The resumes themselves
+                    stay. You can&apos;t undo it, but refreshing matches builds the data again.
                 </DialogContentText>
-                <Box component="ul" sx={{ pl: 2, color: 'text.secondary' }}>
-                    <li>All student resume embeddings from ChromaDB</li>
-                    <li>All student-internship match data</li>
-                    <li>All embedding IDs from the database</li>
-                </Box>
-                <DialogContentText sx={{ mt: 2, color: 'error.main', fontWeight: 600 }}>
-                    This action cannot be undone. Are you absolutely sure?
-                </DialogContentText>
-                {systemStatus && (
-                    <Box sx={{ mt: 2, p: 2, bgcolor: '#fff5f5', borderRadius: 1 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
-                            Items to be deleted:
-                        </Typography>
-                        <Typography variant="body2">
-                            • {systemStatus.resumes?.with_embeddings || 0} resume embeddings
-                        </Typography>
-                        <Typography variant="body2">
-                            • {systemStatus.matches?.total || 0} student-internship matches
-                        </Typography>
-                    </Box>
-                )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={() => setClearChromaDialog(false)} variant="outlined" sx={{ textTransform: 'none' }}>
-                    Cancel
-                </Button>
-                <Button
-                    onClick={handleClearChromaDB}
-                    variant="contained"
-                    color="error"
-                    startIcon={<DeleteIcon />}
-                    sx={{ textTransform: 'none' }}
-                >
-                    Yes, Delete Everything
+            <DialogActions>
+                <Button onClick={() => setClearChromaDialog(false)}>Cancel</Button>
+                <Button onClick={handleClearChromaDB} variant="contained" color="error">
+                    Clear matching data
                 </Button>
             </DialogActions>
         </Dialog>
 
-        {/* Reindex All Students Confirmation Dialog */}
-        <Dialog open={reindexDialog} onClose={() => setReindexDialog(false)} maxWidth="sm" fullWidth>
-            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, color: '#f57c00' }}>
-                <ReindexIcon />
-                Re-index All 50 Student Resumes
-            </DialogTitle>
+        <Dialog
+            open={reindexDialog}
+            onClose={() => setReindexDialog(false)}
+            maxWidth="xs"
+            fullWidth
+            aria-labelledby="reindex-title"
+        >
+            <DialogTitle id="reindex-title">Read every resume again?</DialogTitle>
             <DialogContent>
-                <DialogContentText sx={{ mb: 2 }}>
-                    This will re-process all student resumes from scratch:
+                <DialogContentText component="div">
+                    For each resume file on the server, this will:
+                    <Box component="ul" sx={{ pl: 2.5, my: 1 }}>
+                        <li>extract the text</li>
+                        <li>read it with Gemini, which uses API credits</li>
+                        <li>work out that student&apos;s matches again</li>
+                    </Box>
+                    It takes 2 to 5 minutes and runs in the background.
                 </DialogContentText>
-                <Box component="ul" sx={{ pl: 2, color: 'text.secondary' }}>
-                    <li>
-                        Extract text from all resume files in <code>app/public/resumes/</code>
-                    </li>
-                    <li>Parse each resume using Gemini AI (consumes API credits)</li>
-                    <li>Generate new embeddings using HuggingFace</li>
-                    <li>Update PostgreSQL database and ChromaDB</li>
-                    <li>Recalculate all student-internship matches</li>
-                </Box>
-                <DialogContentText sx={{ mt: 2 }}>
-                    <strong>Estimated time:</strong> 2-5 minutes for 50 resumes
-                </DialogContentText>
-                <Alert severity="info" sx={{ mt: 2 }}>
-                    This is a background task. You can continue using the dashboard while it runs.
-                </Alert>
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={() => setReindexDialog(false)} variant="outlined" sx={{ textTransform: 'none' }}>
-                    Cancel
-                </Button>
-                <Button
-                    onClick={handleReindexAllStudents}
-                    variant="contained"
-                    color="warning"
-                    startIcon={<ReindexIcon />}
-                    sx={{
-                        textTransform: 'none',
-                        background: 'linear-gradient(135deg, #ffa726 0%, #fb8c00 100%)',
-                    }}
-                >
-                    Start Re-indexing
+            <DialogActions>
+                <Button onClick={() => setReindexDialog(false)}>Cancel</Button>
+                <Button onClick={handleReindexAllStudents} variant="contained">
+                    Read every resume
                 </Button>
             </DialogActions>
         </Dialog>

@@ -14,8 +14,8 @@ It is a monorepo with a FastAPI backend and a React frontend, and Docker Compose
 |---|---|
 | Resume parsing | Extracts text from PDF and DOCX uploads, then asks Gemini for structured skills, experience, education and projects |
 | Matching | Scores a student against an internship as 45% skills, 25% experience, 10% semantic similarity, 10% education and 10% projects and certifications |
-| Applications | Students browse postings, apply with their active resume or a tailored one, and follow each application on My Applications |
-| Ranking | Lists a posting's candidates by score with filters, pagination and CSV or Excel export |
+| Applications | Students browse postings, apply with their active resume or a tailored one, and follow each application on the Applications page |
+| Ranking | Compares a posting's candidates against each skill it asks for, best match first, with filters, pagination and CSV or Excel export |
 | Anonymized review | Redacts the student's name, email, phone and profile links from the resume PDF a company sees |
 | Duplicate flags | Flags candidates who share a phone number, LinkedIn URL or GitHub URL |
 | Email | Sends daily summaries to companies and bulk emails to selected candidates over SMTP |
@@ -138,7 +138,7 @@ Set `TEST_DATABASE_URL` to a Postgres URL to run the same suite there, as the `B
 `skill-sync-backend/tests/conftest.py` pins `DATABASE_URL` to a local SQLite file, so a stray `.env` cannot point the suite at a real database.
 
 GitHub Actions runs every check above on each push and pull request, plus a gitleaks scan and the Docker smoke test.
-CI fails when backend coverage drops below 85% or frontend line coverage below 80%.
+CI fails when backend coverage drops below 85% or frontend line coverage below 88%.
 
 ## Configuration
 

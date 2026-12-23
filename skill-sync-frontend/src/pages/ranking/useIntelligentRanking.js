@@ -1,500 +1,219 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../services/apiConfig';
 
-/** State, data loading and handlers for the AI candidate ranking page. */
+// The API stops at 50 unless told otherwise, which hid people the overview had counted.
+// ponytail: loads everyone at once, move paging to the server when a posting draws thousands
+const EVERYONE = '10000';
+
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
+
+/** A profile link as typed by a student, made safe to open: https is added when the scheme is missing. */
+export const ensureHttpProtocol = (url) => (!url || /^https?:\/\//.test(url) ? url : `https://${url}`);
+
+/** Loads a company's internships, ranks candidates for the chosen one, and handles resumes and exports. */
 export default function useIntelligentRanking() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const selectedId = searchParams.get('internship') || '';
+
     const [internships, setInternships] = useState([]);
-    const [selectedInternship, setSelectedInternship] = useState('');
-    const [selectedInternshipData, setSelectedInternshipData] = useState(null);
-    const [rankedCandidates, setRankedCandidates] = useState([]);
-    const [loading, setLoading] = useState(false);
     const [loadingInternships, setLoadingInternships] = useState(true);
+    const [candidates, setCandidates] = useState([]);
+    const [anonymized, setAnonymized] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const [emptyMessage, setEmptyMessage] = useState('');
     const [scoringInfo, setScoringInfo] = useState(null);
-    const [exportMenuAnchor, setExportMenuAnchor] = useState(null);
-    const [exportLoading, setExportLoading] = useState(false);
-    const [expandedAccordions, setExpandedAccordions] = useState({});
-    const [onlyApplicants] = useState(false); // Default to showing all candidates
-    // Why the last ranking came back empty, in the API's words; empty until a ranking returns no one
-    const [emptyRankingMessage, setEmptyRankingMessage] = useState('');
-
-    // Flagged candidates modal state
-    const [flaggedModalOpen, setFlaggedModalOpen] = useState(false);
-    const [selectedFlaggedCandidate, setSelectedFlaggedCandidate] = useState(null);
-
-    // Email modal state
-    const [emailModalOpen, setEmailModalOpen] = useState(false);
-    const [selectedCandidates, setSelectedCandidates] = useState([]);
-    const [selectionMode, setSelectionMode] = useState(false); // Track if in selection mode
-
-    // Helper function to ensure URL has proper protocol
-    const ensureHttpProtocol = (url) => {
-        if (!url) return url;
-        // If URL already has http:// or https://, return as is
-        if (url.startsWith('http://') || url.startsWith('https://')) {
-            return url;
-        }
-        // Otherwise, add https://
-        return `https://${url}`;
-    };
-
-    const [anonymizationEnabled, setAnonymizationEnabled] = useState(false); // Track anonymization status
-
-    // Filter state
-    const [activeFilters, setActiveFilters] = useState({});
+    const [filters, setFilters] = useState({});
     const [totalBeforeFilter, setTotalBeforeFilter] = useState(0);
+    const [selectedIds, setSelectedIds] = useState(() => new Set());
+    const [exporting, setExporting] = useState(false);
+    // Only the newest request may fill the grid, so switching internships quickly can't show the wrong people
+    const latestRequest = useRef(0);
 
-    // Pagination state
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(5);
-    const [paginatedCandidates, setPaginatedCandidates] = useState([]);
-
-    // Track if all are expanded
-    const [allExpanded, setAllExpanded] = useState(false);
+    const selected = internships.find((internship) => String(internship.id) === selectedId);
 
     useEffect(() => {
-        fetchInternships();
+        const load = async () => {
+            try {
+                const response = await axios.get(`${API_BASE_URL}/internship/my-posts`, { headers: authHeaders() });
+                setInternships(response.data || []);
+            } catch (err) {
+                console.error('Error fetching internships:', err);
+                toast.error('Could not load your internships');
+            } finally {
+                setLoadingInternships(false);
+            }
+        };
+        load();
     }, []);
 
-    // Auto-refresh when toggle changes (if internship is selected and we already have results)
-    useEffect(() => {
-        if (selectedInternship && rankedCandidates.length > 0) {
-            handleRankCandidates();
-        }
-    }, [onlyApplicants]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // A message about one internship's empty ranking must not linger after choosing another
-    useEffect(() => {
-        setEmptyRankingMessage('');
-    }, [selectedInternship]);
-
-    // Pagination effect - update displayed candidates when page or pageSize changes
-    useEffect(() => {
-        const startIndex = (page - 1) * pageSize;
-        const endIndex = startIndex + pageSize;
-        setPaginatedCandidates(rankedCandidates.slice(startIndex, endIndex));
-    }, [rankedCandidates, page, pageSize]);
-
-    const fetchInternships = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const response = await axios.get(`${API_BASE_URL}/internship/my-posts`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-
-            // Ensure internship_id exists, otherwise use id as fallback
-            const processedInternships = (response.data || []).map((internship) => ({
-                ...internship,
-                internship_id: internship.internship_id || internship.id,
-            }));
-            setInternships(processedInternships);
-        } catch (error) {
-            console.error('Error fetching internships:', error);
-            toast.error('Failed to load internships');
-        } finally {
-            setLoadingInternships(false);
-        }
-    };
-
-    const fetchInternshipSkills = async (internshipId) => {
-        try {
-            const token = localStorage.getItem('token');
-            const response = await axios.get(`${API_BASE_URL}/internship/${internshipId}`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-
-            if (response.data) {
-                // const allSkills = [...new Set([...required, ...preferred])]; // Remove duplicates - not used
-            }
-        } catch (error) {
-            console.error('Error fetching internship skills:', error);
-            // Don't show error toast, just use default skills
-        }
-    };
-
-    const handleApplyFilters = (filters) => {
-        setActiveFilters(filters);
-        handleRankCandidates(filters);
-    };
-
-    const handleResetFilters = () => {
-        setActiveFilters({});
-        handleRankCandidates({});
-    };
-
-    const handleRankCandidates = async (filters = {}) => {
-        if (!selectedInternship) {
-            toast.error('Please select an internship');
-            return;
-        }
-
+    const rank = useCallback(async (internshipId, nextFilters) => {
+        const request = ++latestRequest.current;
+        setFilters(nextFilters);
         setLoading(true);
+        setError('');
+        setEmptyMessage('');
+        setSelectedIds(new Set());
         try {
-            const token = localStorage.getItem('token');
-
-            // Build query parameters
-            const params = new URLSearchParams({
-                limit: '50',
-                only_applicants: onlyApplicants.toString(),
+            const params = new URLSearchParams({ limit: EVERYONE, only_applicants: 'false' });
+            Object.entries(nextFilters).forEach(([key, value]) => {
+                if (value !== undefined && value !== null && value !== '') params.append(key, String(value));
             });
-
-            // Add filter parameters
-            Object.keys(filters).forEach((key) => {
-                const value = filters[key];
-                // Handle boolean values explicitly
-                if (typeof value === 'boolean') {
-                    params.append(key, value.toString());
-                } else if (value !== undefined && value !== null && value !== '') {
-                    params.append(key, value.toString());
-                }
-            });
-
-            const response = await axios.post(
-                `${API_BASE_URL}/filter/rank-candidates/${selectedInternship}?${params.toString()}`,
+            const { data } = await axios.post(
+                `${API_BASE_URL}/filter/rank-candidates/${internshipId}?${params}`,
                 {},
-                { headers: { Authorization: `Bearer ${token}` } },
+                { headers: authHeaders() },
             );
-
-            setRankedCandidates(response.data.ranked_candidates || []);
-            setScoringInfo(response.data.scoring_info || null);
-            setAnonymizationEnabled(response.data.anonymization_enabled || false);
-            setActiveFilters(filters);
-            setTotalBeforeFilter(response.data.total_before_filter || response.data.total_candidates);
-
-            // Reset to first page when new results come in
-            setPage(1);
-
-            // Reset accordion state - ALL COLLAPSED by default
-            const initialState = {};
-            // Explicitly set all to collapsed for better performance
-            response.data.ranked_candidates?.forEach((_, idx) => {
-                initialState[`score-${idx}`] = false;
-                initialState[`skills-${idx}`] = false;
-                initialState[`ai-${idx}`] = false;
-            });
-            setExpandedAccordions(initialState);
-
-            if (response.data.ranked_candidates?.length > 0) {
-                setEmptyRankingMessage('');
-                const filterInfo =
-                    response.data.filters_applied?.length > 0
-                        ? ` (${response.data.filters_applied.length} filters applied)`
-                        : '';
-                toast.success(
-                    `✨ Ranked ${response.data.ranked_candidates.length} candidates successfully!${filterInfo}`,
+            if (request !== latestRequest.current) return;
+            const isAnonymized = Boolean(data.anonymization_enabled);
+            const ranked = (data.ranked_candidates || []).map((candidate, index) => ({
+                ...candidate,
+                flag_reason_text: candidate.flag_reason_text?.replace('Mobile number', 'mobile number'),
+                displayName: isAnonymized ? `Candidate ${index + 1}` : candidate.candidate_name,
+            }));
+            setCandidates(ranked);
+            setAnonymized(isAnonymized);
+            setScoringInfo(data.scoring_info || null);
+            setTotalBeforeFilter(data.total_before_filter || data.total_candidates || ranked.length);
+            if (ranked.length === 0) {
+                setEmptyMessage(
+                    data.total_before_filter > 0
+                        ? 'No one fits these filters. Widen or clear them to see more people.'
+                        : 'No matches have been worked out for this internship yet.',
                 );
-            } else {
-                const message = response.data.message || 'No matching candidates found for this internship';
-                setEmptyRankingMessage(message);
-                toast(message, { icon: 'ℹ️' });
             }
-        } catch (error) {
-            console.error('Error ranking candidates:', error);
-            toast.error(error.response?.data?.detail || 'Failed to rank candidates');
+        } catch (err) {
+            if (request !== latestRequest.current) return;
+            console.error('Error ranking candidates:', err);
+            setCandidates([]);
+            setError(err.response?.data?.detail || 'Could not rank candidates');
         } finally {
-            setLoading(false);
+            if (request === latestRequest.current) setLoading(false);
         }
-    };
+    }, []);
 
-    const getScoreColor = (score) => {
-        if (score >= 80) return '#4caf50'; // Green
-        if (score >= 60) return '#ff9800'; // Orange
-        return '#f44336'; // Red
-    };
+    // Picking an internship, or arriving on a link to one, is enough to rank its candidates
+    const activeFilters = useRef(filters);
+    activeFilters.current = filters;
+    useEffect(() => {
+        // A ranking still on its way belongs to the internship we just left
+        latestRequest.current += 1;
+        setCandidates([]);
+        setError('');
+        setEmptyMessage('');
+        setLoading(false);
+        if (selectedId) rank(selectedId, activeFilters.current);
+    }, [selectedId, rank]);
 
-    const handleExportClick = (event) => {
-        setExportMenuAnchor(event.currentTarget);
-    };
+    const requiredSkills = useMemo(() => {
+        if (selected?.required_skills?.length) return selected.required_skills;
+        const details = candidates[0]?.match_details;
+        return [...(details?.matched_required_skills || []), ...(details?.missing_required_skills || [])];
+    }, [selected, candidates]);
 
-    const handleExportClose = () => {
-        setExportMenuAnchor(null);
-    };
+    const toggleSelected = (candidateId) =>
+        setSelectedIds((previous) => {
+            const next = new Set(previous);
+            if (!next.delete(candidateId)) next.add(candidateId);
+            return next;
+        });
 
-    const handleViewResume = async (studentId, studentName) => {
+    const toggleAll = () =>
+        setSelectedIds((previous) =>
+            previous.size === candidates.length ? new Set() : new Set(candidates.map((c) => c.candidate_id)),
+        );
+
+    const viewResume = async (candidate) => {
+        const id = 'resume-fetch';
+        toast.loading('Opening resume', { id });
         try {
-            toast.loading('Fetching resume...', { id: 'resume-fetch' });
-
-            const token = localStorage.getItem('token');
-
-            // First, get resume metadata
-            const metadataResponse = await axios.get(`${API_BASE_URL}/recommendations/resume/${studentId}`, {
-                headers: { Authorization: `Bearer ${token}` },
-                params: { internship_id: selectedInternship },
+            const { data } = await axios.get(`${API_BASE_URL}/recommendations/resume/${candidate.student_id}`, {
+                headers: authHeaders(),
+                params: { internship_id: selectedId },
             });
-
-            const { anonymized, storage_type, url } = metadataResponse.data;
-            const isAnonymized = anonymized === true;
-
-            // If it's S3 storage (old flow), use direct URL
-            if (storage_type === 's3') {
-                window.open(url, '_blank');
-                toast.dismiss('resume-fetch');
-                const displayName = anonymizationEnabled ? 'Anonymous Candidate' : studentName;
-                toast.success(`📄 Opening ${displayName}'s resume`, { duration: 3000 });
-                return;
-            }
-
-            // For API storage, download PDF with authentication and display as blob
-            toast.loading('Loading PDF...', { id: 'resume-fetch' });
-
-            const pdfResponse = await axios.get(url, {
-                headers: { Authorization: `Bearer ${token}` },
-                responseType: 'blob', // Important: get binary data
-            });
-
-            // Create blob URL and open in new tab
-            // Resumes can be PDF, Word or plain text, so keep the type the server sent.
-            const blob = new Blob([pdfResponse.data], {
-                type: pdfResponse.headers?.['content-type'] || 'application/pdf',
-            });
-            const blobUrl = window.URL.createObjectURL(blob);
-            window.open(blobUrl, '_blank');
-
-            // Clean up blob URL after a delay
-            setTimeout(() => window.URL.revokeObjectURL(blobUrl), 100);
-
-            toast.dismiss('resume-fetch');
-
-            // Show appropriate message based on anonymization
-            const displayName = anonymizationEnabled ? 'Anonymous Candidate' : studentName;
-            if (isAnonymized) {
-                toast.success(`🔒 Opening anonymized resume`, {
-                    duration: 4000,
-                    description: 'Names, emails, and phone numbers have been redacted',
-                });
+            if (data.storage_type === 's3') {
+                window.open(data.url, '_blank');
             } else {
-                toast.success(`📄 Opening ${displayName}'s resume`, {
-                    duration: 3000,
-                });
+                const file = await axios.get(data.url, { headers: authHeaders(), responseType: 'blob' });
+                // Resumes can be PDF, Word or plain text, so keep the type the server sent
+                const blob = new Blob([file.data], { type: file.headers?.['content-type'] || 'application/pdf' });
+                const blobUrl = window.URL.createObjectURL(blob);
+                window.open(blobUrl, '_blank');
+                setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
             }
-        } catch (error) {
-            toast.dismiss('resume-fetch');
-            console.error('Error fetching resume:', error);
-            toast.error(error.response?.data?.detail || 'Failed to fetch resume');
+            toast.success(
+                data.anonymized === true ? 'Opened a copy with personal details removed' : 'Resume opened in a new tab',
+                { id },
+            );
+        } catch (err) {
+            console.error('Error fetching resume:', err);
+            toast.error(err.response?.data?.detail || 'Could not open the resume', { id });
         }
     };
 
-    const handleExport = async (format) => {
-        if (!selectedInternship) {
-            toast.error('Please select an internship first');
-            return;
-        }
-
-        if (rankedCandidates.length === 0) {
-            toast.error('Please rank candidates first');
-            return;
-        }
-
-        setExportLoading(true);
-        handleExportClose();
-
+    const exportCandidates = async (format) => {
+        setExporting(true);
         try {
-            const token = localStorage.getItem('token');
-            const exportType = 'filtered'; // Export all filtered results
-
-            const response = await axios.get(`${API_BASE_URL}/filter/export-candidates/${selectedInternship}`, {
+            const response = await axios.get(`${API_BASE_URL}/filter/export-candidates/${selectedId}`, {
                 params: {
-                    format: format,
-                    export_type: exportType,
+                    format,
+                    export_type: 'filtered',
                     only_applicants: false,
+                    // The export route has its own names for the same filters, and none for hiding duplicates
+                    min_score: filters.min_match_score,
+                    max_score: filters.max_match_score,
+                    experience_min: filters.min_experience,
+                    experience_max: filters.max_experience,
                 },
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
+                headers: authHeaders(),
                 responseType: 'blob',
             });
-
-            // Create download link
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
+            const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
             link.href = url;
-
-            const internshipTitle = selectedInternshipData?.title || 'Internship';
-            const date = new Date().toISOString().split('T')[0].replace(/-/g, '');
-            const filename = `${internshipTitle.replace(/ /g, '_')}_Candidates_${date}.${format}`;
-
-            link.setAttribute('download', filename);
+            link.download = `${(selected?.title || 'Internship').replace(/ /g, '_')}_Candidates_${date}.${format}`;
             document.body.appendChild(link);
             link.click();
             link.remove();
             window.URL.revokeObjectURL(url);
-
-            toast.success(`✅ Exported ${rankedCandidates.length} candidates to ${format.toUpperCase()}`);
-        } catch (error) {
-            console.error('Export error:', error);
-            toast.error(error.response?.data?.detail || 'Failed to export candidates');
+            const note = filters.exclude_flagged ? ', with possible duplicates included' : '';
+            toast.success(`Exported to ${format.toUpperCase()}${note}`);
+        } catch (err) {
+            console.error('Export error:', err);
+            toast.error(err.response?.data?.detail || 'Could not export candidates');
         } finally {
-            setExportLoading(false);
+            setExporting(false);
         }
-    };
-
-    const handleExpandAll = useCallback(() => {
-        const allExpanded = {};
-        rankedCandidates.forEach((candidate, index) => {
-            allExpanded[`score-${index}`] = true;
-            allExpanded[`skills-${index}`] = true;
-            allExpanded[`ai-${index}`] = true;
-        });
-        setExpandedAccordions(allExpanded);
-        setAllExpanded(true);
-    }, [rankedCandidates]);
-
-    const handleCollapseAll = useCallback(() => {
-        const allCollapsed = {};
-        rankedCandidates.forEach((candidate, index) => {
-            allCollapsed[`score-${index}`] = false;
-            allCollapsed[`skills-${index}`] = false;
-            allCollapsed[`ai-${index}`] = false;
-        });
-        setExpandedAccordions(allCollapsed);
-        setAllExpanded(false);
-    }, [rankedCandidates]);
-
-    const handleToggleExpandAll = useCallback(() => {
-        if (allExpanded) {
-            handleCollapseAll();
-        } else {
-            handleExpandAll();
-        }
-    }, [allExpanded, handleExpandAll, handleCollapseAll]);
-
-    const handleFlaggedClick = (candidate) => {
-        setSelectedFlaggedCandidate(candidate);
-        setFlaggedModalOpen(true);
-    };
-
-    const handleCloseFlaggedModal = () => {
-        setFlaggedModalOpen(false);
-        setSelectedFlaggedCandidate(null);
-    };
-
-    // Email sending handlers
-    const handleToggleCandidateSelection = (candidate) => {
-        setSelectedCandidates((prev) => {
-            const isSelected = prev.some((c) => c.candidate_id === candidate.candidate_id);
-            if (isSelected) {
-                return prev.filter((c) => c.candidate_id !== candidate.candidate_id);
-            } else {
-                return [...prev, candidate];
-            }
-        });
-    };
-
-    const handleSelectAll = () => {
-        if (selectedCandidates.length === rankedCandidates.length) {
-            setSelectedCandidates([]);
-        } else {
-            setSelectedCandidates(rankedCandidates);
-        }
-    };
-
-    const handleEnableSelectionMode = () => {
-        setSelectionMode(true);
-        setSelectedCandidates([]);
-    };
-
-    const handleCancelSelection = () => {
-        setSelectionMode(false);
-        setSelectedCandidates([]);
-        toast('Selection cancelled', { icon: 'ℹ️' });
-    };
-
-    const handleOpenEmailModal = () => {
-        if (!selectionMode) {
-            // First click - enable selection mode
-            handleEnableSelectionMode();
-            toast.success('Selection mode enabled. Select candidates to send emails.');
-            return;
-        }
-
-        // Second click (when in selection mode) - open email modal
-        if (selectedCandidates.length === 0) {
-            toast.error('Please select at least one candidate');
-            return;
-        }
-        setEmailModalOpen(true);
-    };
-
-    const handleCloseEmailModal = () => {
-        setEmailModalOpen(false);
-    };
-
-    const handleEmailSendComplete = (result) => {
-        toast.success(`Successfully sent ${result.emails_sent} email(s)!`);
-        setSelectedCandidates([]);
-        setSelectionMode(false);
-        setEmailModalOpen(false);
     };
 
     return {
         internships,
-        setInternships,
-        selectedInternship,
-        setSelectedInternship,
-        selectedInternshipData,
-        setSelectedInternshipData,
-        rankedCandidates,
-        setRankedCandidates,
-        emptyRankingMessage,
-        loading,
-        setLoading,
         loadingInternships,
-        setLoadingInternships,
+        selectedId,
+        selected,
+        selectInternship: (id) => setSearchParams({ internship: String(id) }),
+        candidates,
+        requiredSkills,
+        anonymized,
+        loading,
+        error,
+        emptyMessage,
         scoringInfo,
-        setScoringInfo,
-        exportMenuAnchor,
-        setExportMenuAnchor,
-        exportLoading,
-        setExportLoading,
-        expandedAccordions,
-        setExpandedAccordions,
-        flaggedModalOpen,
-        setFlaggedModalOpen,
-        selectedFlaggedCandidate,
-        setSelectedFlaggedCandidate,
-        emailModalOpen,
-        setEmailModalOpen,
-        selectedCandidates,
-        setSelectedCandidates,
-        selectionMode,
-        setSelectionMode,
-        anonymizationEnabled,
-        setAnonymizationEnabled,
-        activeFilters,
-        setActiveFilters,
+        filters,
         totalBeforeFilter,
-        setTotalBeforeFilter,
-        page,
-        setPage,
-        pageSize,
-        setPageSize,
-        paginatedCandidates,
-        setPaginatedCandidates,
-        allExpanded,
-        setAllExpanded,
-        ensureHttpProtocol,
-        fetchInternships,
-        fetchInternshipSkills,
-        handleApplyFilters,
-        handleResetFilters,
-        handleRankCandidates,
-        getScoreColor,
-        handleExportClick,
-        handleExportClose,
-        handleViewResume,
-        handleExport,
-        handleExpandAll,
-        handleCollapseAll,
-        handleToggleExpandAll,
-        handleFlaggedClick,
-        handleCloseFlaggedModal,
-        handleToggleCandidateSelection,
-        handleSelectAll,
-        handleEnableSelectionMode,
-        handleCancelSelection,
-        handleOpenEmailModal,
-        handleCloseEmailModal,
-        handleEmailSendComplete,
+        applyFilters: (next) => (selectedId ? rank(selectedId, next) : setFilters(next)),
+        retry: () => rank(selectedId, filters),
+        selectedCandidates: candidates.filter((c) => selectedIds.has(c.candidate_id)),
+        selectedIds,
+        toggleSelected,
+        toggleAll,
+        deselect: (ids) => setSelectedIds((previous) => new Set([...previous].filter((id) => !ids.includes(id)))),
+        viewResume,
+        exportCandidates,
+        exporting,
     };
 }

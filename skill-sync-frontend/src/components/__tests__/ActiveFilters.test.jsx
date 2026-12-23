@@ -16,10 +16,9 @@ test('shows a match range and an experience range in years and months', () => {
         />,
     );
 
-    expect(screen.getByText('Match 60% - 90%')).toBeInTheDocument();
-    expect(screen.getByText('Experience 6m - 1y 3m')).toBeInTheDocument();
-    expect(screen.getByText('12')).toBeInTheDocument();
-    expect(screen.getByText(/25% match filters/)).toBeInTheDocument();
+    expect(screen.getByText('Match 60% to 90%')).toBeInTheDocument();
+    expect(screen.getByText('Experience 6m to 1y 3m')).toBeInTheDocument();
+    expect(screen.getByText('Showing 12 of 48 candidates')).toBeInTheDocument();
 });
 
 test.each([
@@ -27,7 +26,7 @@ test.each([
     [{ max_match_score: 40 }, 'Match ≤ 40%'],
     [{ min_experience: 2 }, 'Experience ≥ 2y'],
     [{ max_experience: 0.75 }, 'Experience ≤ 9m'],
-    [{ exclude_flagged: true }, '🚫 Excluding flagged'],
+    [{ exclude_flagged: true }, 'Possible duplicates hidden'],
 ])('shows a one-sided filter as its own chip', (filters, label) => {
     render(<ActiveFilters filters={filters} />);
 
@@ -37,5 +36,5 @@ test.each([
 test('hides the count line when the filters removed nobody', () => {
     render(<ActiveFilters filters={{ exclude_flagged: true }} totalCandidates={8} totalBeforeFilter={8} />);
 
-    expect(screen.queryByText(/match filters/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument();
 });

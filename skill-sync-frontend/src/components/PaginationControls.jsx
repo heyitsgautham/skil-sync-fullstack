@@ -1,91 +1,52 @@
-import React from 'react';
-import { Box, Pagination, FormControl, Select, MenuItem, Typography, Paper } from '@mui/material';
+import { Box, FormControl, InputLabel, MenuItem, Pagination, Select, Typography } from '@mui/material';
 
-/**
- * Reusable Pagination Controls Component
- *
- * @param {Object} props
- * @param {Number} props.page - Current page number
- * @param {Number} props.totalPages - Total number of pages
- * @param {Number} props.pageSize - Items per page
- * @param {Number} props.total - Total number of items
- * @param {Function} props.onPageChange - Callback when page changes
- * @param {Function} props.onPageSizeChange - Callback when page size changes
- * @param {Array} props.pageSizeOptions - Available page size options
- */
+/** Where you are in a list, how many rows to show, and the page buttons once there is more than one page. */
 const PaginationControls = ({
     page = 1,
     totalPages = 1,
-    pageSize = 5,
+    pageSize = 10,
     total = 0,
     onPageChange,
     onPageSizeChange,
-    pageSizeOptions = [5, 10, 25, 50, 100],
+    pageSizeOptions = [10, 25, 50],
 }) => {
-    const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
-    const endItem = Math.min(page * pageSize, total);
-
+    if (total <= Math.min(...pageSizeOptions)) return null;
     return (
-        <Paper
-            elevation={1}
-            sx={{
-                p: 2,
-                mt: 3,
-                borderRadius: 2,
-                background: 'rgba(255, 255, 255, 0.95)',
-                display: 'flex',
-                flexDirection: { xs: 'column', md: 'row' },
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 2,
-            }}
+        <Box
+            component="nav"
+            aria-label="Pages"
+            sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, mt: 2.5 }}
         >
-            {/* Items count */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <Typography variant="body2" color="text.secondary">
-                    Showing <strong>{startItem}</strong> to <strong>{endItem}</strong> of <strong>{total}</strong>{' '}
-                    results
-                </Typography>
-
-                {/* Page size selector */}
-                <FormControl size="small" sx={{ minWidth: 120 }}>
-                    <Select
-                        value={pageSize}
-                        onChange={(e) => onPageSizeChange(e.target.value)}
-                        displayEmpty
-                        sx={{
-                            '& .MuiOutlinedInput-notchedOutline': {
-                                borderColor: 'divider',
-                            },
-                        }}
-                    >
-                        {pageSizeOptions.map((option) => (
-                            <MenuItem key={option} value={option}>
-                                {option} per page
-                            </MenuItem>
-                        ))}
-                    </Select>
-                </FormControl>
-            </Box>
-
-            {/* Pagination */}
-            <Pagination
-                count={totalPages}
-                page={page}
-                onChange={(event, value) => onPageChange(value)}
-                color="primary"
-                shape="rounded"
-                showFirstButton
-                showLastButton
-                siblingCount={1}
-                boundaryCount={1}
-                sx={{
-                    '& .MuiPaginationItem-root': {
-                        fontWeight: 600,
-                    },
-                }}
-            />
-        </Paper>
+            <Typography variant="body2" color="text.secondary">
+                {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total}
+            </Typography>
+            <FormControl size="small">
+                <InputLabel id="page-size-label">Per page</InputLabel>
+                <Select
+                    labelId="page-size-label"
+                    label="Per page"
+                    value={pageSize}
+                    onChange={(event) => onPageSizeChange(event.target.value)}
+                    sx={{ minWidth: 92 }}
+                >
+                    {pageSizeOptions.map((option) => (
+                        <MenuItem key={option} value={option}>
+                            {option}
+                        </MenuItem>
+                    ))}
+                </Select>
+            </FormControl>
+            {totalPages > 1 && (
+                <Pagination
+                    count={totalPages}
+                    page={page}
+                    onChange={(event, value) => onPageChange(value)}
+                    color="primary"
+                    shape="rounded"
+                    sx={{ ml: { sm: 'auto' } }}
+                />
+            )}
+        </Box>
     );
 };
 

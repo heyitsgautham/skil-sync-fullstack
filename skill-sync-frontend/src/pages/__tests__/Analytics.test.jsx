@@ -24,9 +24,11 @@ test('shows the system counts and the real average match score', async () => {
     fakeBackend([['get', '/auth/analytics', { ...COUNTS, average_match_score: 62.4 }]]);
     renderAt(<Analytics />, '/admin/analytics');
 
-    expect(await screen.findAllByText('62.4%')).toHaveLength(2);
-    expect(screen.getByText('57')).toBeInTheDocument();
-    expect(screen.getByText('Resumes Uploaded')).toBeInTheDocument();
+    expect(await screen.findByText('62.4%')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Accounts, 57' })).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'Open internships' })).toHaveAttribute('aria-valuenow', '8');
+    expect(screen.getByRole('meter', { name: 'Open internships' })).toHaveAttribute('aria-valuemax', '9');
+    expect(screen.getByRole('meter', { name: 'Resumes uploaded' })).toHaveAttribute('aria-valuenow', '53');
     expect(screen.queryByText('85%')).not.toBeInTheDocument();
 });
 
@@ -34,8 +36,8 @@ test('says so when no matches exist yet instead of showing a number', async () =
     fakeBackend([['get', '/auth/analytics', { ...COUNTS, average_match_score: null }]]);
     renderAt(<Analytics />, '/admin/analytics');
 
-    expect(await screen.findByText('No student-internship matches computed yet')).toBeInTheDocument();
-    expect(screen.getAllByText('N/A')).toHaveLength(2);
+    expect(await screen.findByText('No matches have been worked out.')).toBeInTheDocument();
+    expect(screen.getByText('None yet')).toBeInTheDocument();
 });
 
 test('shows the server error when analytics fail to load', async () => {

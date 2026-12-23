@@ -27,8 +27,8 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const fillBasics = () => {
-    userEvent.paste(screen.getByLabelText(/Internship Title/), 'Backend Intern');
-    userEvent.paste(screen.getByLabelText(/Job Description/), DESCRIPTION);
+    userEvent.paste(screen.getByLabelText(/^Title/), 'Backend Intern');
+    userEvent.paste(screen.getByLabelText(/^Description/), DESCRIPTION);
 };
 
 test('extracts skills, lets the company edit them, and posts the internship', async () => {
@@ -43,15 +43,17 @@ test('extracts skills, lets the company edit them, and posts the internship', as
     renderAt(<CreateInternship />, '/internships/create');
     fillBasics();
 
-    userEvent.click(screen.getByRole('button', { name: /Extract Skills from Description/ }));
-    expect(await screen.findByText(/^Extracted 3 skills!/)).toBeInTheDocument();
+    userEvent.click(screen.getByRole('button', { name: 'Find skills in the description' }));
+    expect(
+        await screen.findByText('Found 3 skills, 2 required and 1 nice to have. Check them before you post.'),
+    ).toBeInTheDocument();
 
-    userEvent.paste(screen.getByPlaceholderText('Type a required skill...'), 'SQL');
-    userEvent.type(screen.getByPlaceholderText('Type a required skill...'), '{enter}');
-    userEvent.paste(screen.getByPlaceholderText('Type a preferred skill...'), 'Redis');
-    userEvent.type(screen.getByPlaceholderText('Type a preferred skill...'), '{enter}');
+    userEvent.paste(screen.getByLabelText('Add a required skill'), 'SQL');
+    userEvent.type(screen.getByLabelText('Add a required skill'), '{enter}');
+    userEvent.paste(screen.getByLabelText('Add a preferred skill'), 'Redis');
+    userEvent.type(screen.getByLabelText('Add a preferred skill'), '{enter}');
     userEvent.paste(screen.getByLabelText(/Location/), 'Remote');
-    userEvent.click(screen.getByRole('button', { name: /Post Internship/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Post internship' }));
 
     expect(await screen.findByTestId('navigated-away')).toBeInTheDocument();
     const post = calls.find((c) => c.path === '/internship/post');
@@ -62,17 +64,16 @@ test('extracts skills, lets the company edit them, and posts the internship', as
         preferred_skills: ['Docker', 'Redis'],
         location: 'Remote',
     });
-    expect(toast.success).toHaveBeenCalledWith('Internship posted successfully!');
+    expect(toast.success).toHaveBeenCalledWith('Internship posted');
 });
 
 test('extraction waits for a description', () => {
     fakeBackend([]);
     renderAt(<CreateInternship />, '/internships/create');
 
-    // The button already shows a sparkle icon, so its label carries no emoji of its own
-    expect(screen.getByRole('button', { name: 'Extract Skills from Description' })).toBeDisabled();
-    userEvent.paste(screen.getByLabelText(/Job Description/), DESCRIPTION);
-    expect(screen.getByRole('button', { name: /Extract Skills from Description/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Find skills in the description' })).toBeDisabled();
+    userEvent.paste(screen.getByLabelText(/^Description/), DESCRIPTION);
+    expect(screen.getByRole('button', { name: 'Find skills in the description' })).toBeEnabled();
 });
 
 test('a document upload fills the title and description', async () => {
@@ -89,25 +90,23 @@ test('a document upload fills the title and description', async () => {
             },
         ],
     ]);
-    const { container } = renderAt(<CreateInternship />, '/internships/create');
+    renderAt(<CreateInternship />, '/internships/create');
 
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
-    fireEvent.change(container.querySelector('input[type="file"]'), {
+    fireEvent.change(screen.getByLabelText('Choose file'), {
         target: { files: [new File(['jd'], 'jd.pdf', { type: 'application/pdf' })] },
     });
 
-    await waitFor(() => expect(screen.getByLabelText(/Internship Title/)).toHaveValue('Data Intern'));
+    await waitFor(() => expect(screen.getByLabelText(/^Title/)).toHaveValue('Data Intern'));
     expect(screen.getByLabelText(/Location/)).toHaveValue('Pune');
-    expect(screen.getByText(/Found 1 skills in the document/)).toBeInTheDocument();
+    expect(screen.getByText(/^Filled the form from jd\.pdf\. It mentions 1 skill\./)).toBeInTheDocument();
     expect(calls[0].body.get('file').name).toBe('jd.pdf');
 });
 
 test('rejects unsupported documents before uploading', () => {
     const calls = fakeBackend([]);
-    const { container } = renderAt(<CreateInternship />, '/internships/create');
+    renderAt(<CreateInternship />, '/internships/create');
 
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
-    fireEvent.change(container.querySelector('input[type="file"]'), {
+    fireEvent.change(screen.getByLabelText('Choose file'), {
         target: { files: [new File(['x'], 'jd.png', { type: 'image/png' })] },
     });
 
@@ -122,12 +121,12 @@ test('removing a skill chip drops it from the post', async () => {
     ]);
     renderAt(<CreateInternship />, '/internships/create');
     fillBasics();
-    userEvent.click(screen.getByRole('button', { name: /Extract Skills from Description/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Find skills in the description' }));
     const javaChip = (await screen.findByText('Java')).closest('.MuiChip-root'); // eslint-disable-line testing-library/no-node-access
 
     // eslint-disable-next-line testing-library/no-node-access
     userEvent.click(javaChip.querySelector('.MuiChip-deleteIcon'));
-    userEvent.click(screen.getByRole('button', { name: /Post Internship/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Post internship' }));
 
     await screen.findByTestId('navigated-away');
     expect(calls.find((c) => c.path === '/internship/post').body.required_skills).toEqual(['Python']);
@@ -138,7 +137,7 @@ test('shows the server error when posting fails', async () => {
     renderAt(<CreateInternship />, '/internships/create');
     fillBasics();
 
-    userEvent.click(screen.getByRole('button', { name: /Post Internship/ }));
+    userEvent.click(screen.getByRole('button', { name: 'Post internship' }));
 
     expect(await screen.findByText('Only companies can post internships')).toBeInTheDocument();
 });

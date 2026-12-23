@@ -1,26 +1,18 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogActions,
-    Button,
-    TextField,
-    Box,
-    Typography,
-    Chip,
-    List,
-    ListItem,
-    ListItemText,
-    CircularProgress,
     Alert,
+    Box,
+    Button,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    TextField,
+    Typography,
 } from '@mui/material';
-import SendIcon from '@mui/icons-material/Send';
-import CloseIcon from '@mui/icons-material/Close';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorIcon from '@mui/icons-material/Error';
 import { API_BASE_URL } from '../services/apiConfig';
 
+/** Write one message and send it to each chosen candidate separately. */
 const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, internshipId, onSendComplete }) => {
     const [subject, setSubject] = useState(`Congratulations! Next Round - ${internshipTitle}`);
     const [message, setMessage] = useState(
@@ -28,6 +20,9 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
     );
     const [sending, setSending] = useState(false);
     const [sendResult, setSendResult] = useState(null);
+    // After a partial delivery the draft goes on for the people it missed, wherever the page behind it is by then
+    const [missed, setMissed] = useState(null);
+    const recipientsLeft = missed || selectedCandidates;
 
     const handleSend = async () => {
         setSending(true);
@@ -43,7 +38,7 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                 },
                 body: JSON.stringify({
                     internship_id: internshipId,
-                    candidate_ids: selectedCandidates.map((c) => c.student_id),
+                    candidate_ids: recipientsLeft.map((c) => c.student_id),
                     subject: subject,
                     message: message,
                 }),
@@ -51,30 +46,30 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
 
             const data = await response.json();
 
-            if (response.ok) {
-                setSendResult({
-                    success: true,
-                    data: data,
-                });
-
-                // Call the callback after successful send
-                if (onSendComplete) {
-                    setTimeout(() => {
-                        onSendComplete(data);
-                    }, 2000);
-                }
-            } else {
-                setSendResult({
-                    success: false,
-                    error: data.detail || 'Failed to send emails',
-                });
+            if (!response.ok) {
+                setSendResult({ severity: 'error', text: data.detail || 'Failed to send emails' });
+                return;
             }
+            const failedIds = (data.details || []).filter((d) => d.status !== 'sent').map((d) => d.candidate_id);
+            const reached = data.emails_sent > 0 ? recipientsLeft.filter((c) => !failedIds.includes(c.student_id)) : [];
+            const left = recipientsLeft.filter((c) => !reached.includes(c));
+            onSendComplete?.(reached.map((c) => c.student_id));
+            if (left.length === 0) {
+                setSendResult({ severity: 'success', text: `Sent ${data.emails_sent}.`, done: true });
+                return;
+            }
+            setMissed(left);
+            setSendResult(
+                reached.length === 0
+                    ? { severity: 'error', text: 'None of the emails went through. Try again in a minute.' }
+                    : {
+                          severity: 'warning',
+                          text: `Sent ${reached.length}. The people listed here did not get it. Your message is still here to send again.`,
+                      },
+            );
         } catch (error) {
             console.error('Error sending emails:', error);
-            setSendResult({
-                success: false,
-                error: 'Network error: Failed to send emails',
-            });
+            setSendResult({ severity: 'error', text: 'Network error: Failed to send emails' });
         } finally {
             setSending(false);
         }
@@ -87,145 +82,81 @@ const SendEmailModal = ({ open, onClose, selectedCandidates, internshipTitle, in
                 `We are pleased to inform you that you have been selected for the next round of our recruitment process.\n\nWe were impressed with your profile and believe you would be a great fit for this position. We will reach out to you shortly with further details about the next steps.\n\nLooking forward to meeting you!\n\nBest regards`,
             );
             setSendResult(null);
+            setMissed(null);
             onClose();
         }
     };
 
+    const count = recipientsLeft.length;
+    const recipients = `${count} ${count === 1 ? 'candidate' : 'candidates'}`;
+
     return (
-        <Dialog
-            open={open}
-            onClose={handleClose}
-            maxWidth="md"
-            fullWidth
-            PaperProps={{
-                sx: {
-                    borderRadius: 2,
-                    maxHeight: '90vh',
-                },
-            }}
-        >
-            <DialogTitle
-                sx={{
-                    background: 'linear-gradient(135deg, #4caf50 0%, #45a049 100%)',
-                    color: 'white',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                }}
-            >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <SendIcon />
-                    <Typography variant="h6" fontWeight="bold">
-                        Send Email to Selected Candidates
-                    </Typography>
+        <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth aria-labelledby="send-email-title">
+            <DialogTitle id="send-email-title">Email {recipients}</DialogTitle>
+            <DialogContent>
+                <Typography variant="body2" color="text.secondary">
+                    Each person gets their own copy and can't see who else you wrote to.
+                </Typography>
+                <Box
+                    component="ul"
+                    aria-label="Recipients"
+                    tabIndex={count > 5 ? 0 : undefined}
+                    sx={{ listStyle: 'none', p: 0, my: 2, maxHeight: 132, overflowY: 'auto' }}
+                >
+                    {recipientsLeft.map((candidate) => (
+                        <Box
+                            component="li"
+                            key={candidate.candidate_id}
+                            sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.5 }}
+                        >
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                {candidate.displayName ?? candidate.candidate_name}
+                            </Typography>
+                            {candidate.match_score != null && (
+                                <Typography variant="body2" color="text.secondary">
+                                    {Math.round(candidate.match_score)}% match
+                                </Typography>
+                            )}
+                        </Box>
+                    ))}
                 </Box>
-                <Chip
-                    label={`${selectedCandidates.length} Selected`}
-                    sx={{
-                        backgroundColor: 'white',
-                        color: '#4caf50',
-                        fontWeight: 'bold',
-                    }}
-                />
-            </DialogTitle>
-
-            <DialogContent sx={{ mt: 2 }}>
-                {/* Selected Candidates List */}
-                <Box sx={{ mb: 3 }}>
-                    <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-                        Recipients:
-                    </Typography>
-                    <List
-                        dense
-                        sx={{
-                            maxHeight: 150,
-                            overflow: 'auto',
-                            bgcolor: '#f5f5f5',
-                            borderRadius: 1,
-                            p: 1,
-                        }}
-                    >
-                        {selectedCandidates.map((candidate) => (
-                            <ListItem key={candidate.candidate_id}>
-                                <ListItemText
-                                    primary={candidate.candidate_name}
-                                    secondary={`ID: ${candidate.candidate_id}${candidate.match_score ? ` • Score: ${candidate.match_score.toFixed(1)}%` : ''}`}
-                                    primaryTypographyProps={{ fontWeight: 500 }}
-                                />
-                            </ListItem>
-                        ))}
-                    </List>
-                </Box>
-
-                {/* Email Subject */}
                 <TextField
                     fullWidth
+                    required
                     label="Subject"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     disabled={sending}
-                    sx={{ mb: 2 }}
-                    required
+                    margin="dense"
                 />
-
-                {/* Email Message */}
                 <TextField
                     fullWidth
+                    required
+                    multiline
+                    rows={8}
                     label="Message"
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    multiline
-                    rows={8}
                     disabled={sending}
-                    required
-                    helperText="Personalized emails will be sent to each candidate individually"
+                    margin="dense"
                 />
-
-                {/* Send Result */}
                 {sendResult && (
-                    <Alert
-                        severity={sendResult.success ? 'success' : 'error'}
-                        icon={sendResult.success ? <CheckCircleIcon /> : <ErrorIcon />}
-                        sx={{ mt: 2 }}
-                    >
-                        {sendResult.success ? (
-                            <Box>
-                                <Typography variant="body2" fontWeight="bold">
-                                    ✅ Successfully sent {sendResult.data.emails_sent} email(s)!
-                                </Typography>
-                                {sendResult.data.failed_emails > 0 && (
-                                    <Typography variant="caption" color="error">
-                                        ⚠️ {sendResult.data.failed_emails} email(s) failed to send
-                                    </Typography>
-                                )}
-                            </Box>
-                        ) : (
-                            <Typography variant="body2">{sendResult.error}</Typography>
-                        )}
+                    <Alert severity={sendResult.severity} sx={{ mt: 1.5 }}>
+                        {sendResult.text}
                     </Alert>
                 )}
             </DialogContent>
-
-            <DialogActions sx={{ p: 2, pt: 0 }}>
-                <Button onClick={handleClose} disabled={sending} startIcon={<CloseIcon />}>
-                    {sendResult?.success ? 'Close' : 'Cancel'}
+            <DialogActions>
+                <Button onClick={handleClose} disabled={sending}>
+                    {sendResult?.done ? 'Close' : 'Cancel'}
                 </Button>
-                {!sendResult?.success && (
+                {!sendResult?.done && (
                     <Button
                         variant="contained"
                         onClick={handleSend}
                         disabled={sending || !subject.trim() || !message.trim()}
-                        startIcon={sending ? <CircularProgress size={20} color="inherit" /> : <SendIcon />}
-                        sx={{
-                            background: 'linear-gradient(135deg, #4caf50 0%, #45a049 100%)',
-                            '&:hover': {
-                                background: 'linear-gradient(135deg, #45a049 0%, #388e3c 100%)',
-                            },
-                        }}
                     >
-                        {sending
-                            ? 'Sending...'
-                            : `Send to ${selectedCandidates.length} Candidate${selectedCandidates.length > 1 ? 's' : ''}`}
+                        {sending ? 'Sending' : `Send to ${recipients}`}
                     </Button>
                 )}
             </DialogActions>

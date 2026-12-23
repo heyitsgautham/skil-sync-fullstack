@@ -77,6 +77,22 @@ def test_job_email_stats_bucket_matches(client, matched, auth_headers):
     assert body["all_jobs_stats"]["total_applicants"] == 6
 
 
+def test_stats_report_and_ranking_leave_out_the_same_inactive_students(client, matched, auth_headers, db_session, sent):
+    headers = auth_headers(matched.company)
+    db_session.query(User).filter(User.id == matched.students["asha"].id).update({"is_active": 0})
+    db_session.commit()
+
+    body = client.get(f"{API}/job-email-stats", headers=headers).json()
+    ranked = client.post(f"/api/filter/rank-candidates/{matched.backend.id}", headers=headers).json()
+    one = client.post(f"{API}/send-job-email/{matched.backend.id}", headers=headers).json()
+    everything = client.post(f"{API}/send-job-email/0", headers=headers).json()
+
+    backend = next(job for job in body["jobs"] if job["internship_id"] == matched.backend.id)
+    assert backend["total_applicants"] == ranked["total_candidates"] == one["total_applicants"] == 2
+    assert body["all_jobs_stats"]["total_applicants"] == everything["total_applicants"] == 4
+    assert all(b"Asha" not in email["attachments"][0][1] for email in sent)
+
+
 def test_only_companies_see_stats_or_send_reports(client, matched, auth_headers):
     headers = auth_headers(matched.students["asha"])
     assert client.get(f"{API}/job-email-stats", headers=headers).status_code == 403

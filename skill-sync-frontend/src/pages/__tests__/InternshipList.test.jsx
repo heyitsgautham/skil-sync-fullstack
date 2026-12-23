@@ -59,12 +59,12 @@ test('a student applies with their active resume', async () => {
     ]);
     renderAt(<InternshipList />, '/internships');
 
-    const [firstApply] = await screen.findAllByRole('button', { name: 'Apply Now' });
+    const [firstApply] = await screen.findAllByRole('button', { name: 'Apply' });
     userEvent.click(firstApply);
     const dialog = await screen.findByRole('dialog');
-    userEvent.click(within(dialog).getByRole('button', { name: 'Submit Application' }));
+    userEvent.click(within(dialog).getByRole('button', { name: 'Send application' }));
 
-    expect(await screen.findByText('Successfully applied with active resume! Match score: 87%')).toBeInTheDocument();
+    expect(await screen.findByText('Applied with your active resume. 87% match.')).toBeInTheDocument();
     const apply = calls.find((c) => c.path === '/internship/1/apply');
     expect(apply.body.get('use_tailored_resume')).toBe('false');
 });
@@ -86,16 +86,15 @@ test('a student sees which internships they already applied to, and the list upd
     ]);
     renderAt(<InternshipList />, '/internships');
 
-    const appliedButton = await screen.findByRole('button', { name: 'Applied' });
-    expect(appliedButton).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: 'Apply Now' })).toHaveLength(1);
+    expect(await screen.findByText('Applied')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Apply' })).toHaveLength(1);
 
-    userEvent.click(screen.getByRole('button', { name: 'Apply Now' }));
+    userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     const dialog = await screen.findByRole('dialog');
-    userEvent.click(within(dialog).getByRole('button', { name: 'Submit Application' }));
+    userEvent.click(within(dialog).getByRole('button', { name: 'Send application' }));
 
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Applied' })).toHaveLength(2));
-    expect(screen.queryByRole('button', { name: 'Apply Now' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('Applied')).toHaveLength(2));
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
 });
 
 test('a failed application stays in the dialog with the error', async () => {
@@ -106,9 +105,9 @@ test('a failed application stays in the dialog with the error', async () => {
     ]);
     renderAt(<InternshipList />, '/internships');
 
-    const [firstApply] = await screen.findAllByRole('button', { name: 'Apply Now' });
+    const [firstApply] = await screen.findAllByRole('button', { name: 'Apply' });
     userEvent.click(firstApply);
-    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Submit Application' }));
+    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send application' }));
 
     expect(await screen.findByText('You have already applied to this internship')).toBeInTheDocument();
 });
@@ -121,16 +120,16 @@ test('a company edits its post from the details dialog', async () => {
     ]);
     renderAt(<InternshipList />, '/internships');
 
-    userEvent.click(await screen.findByRole('button', { name: 'View Details' }));
-    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Edit Internship/ }));
-    const dialog = await screen.findByRole('dialog', { name: /Edit Internship/ });
+    userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Edit internship' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit internship' });
     const title = within(dialog).getByLabelText(/Title/);
     userEvent.clear(title);
     userEvent.paste(title, 'Backend Engineering Intern');
-    const skills = within(dialog).getByLabelText(/Required Skills/);
+    const skills = within(dialog).getByLabelText(/Required skills/);
     userEvent.clear(skills);
     userEvent.paste(skills, 'Python, Go');
-    userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText('Internship updated successfully')).toBeInTheDocument();
     const put = calls.find((c) => c.method === 'put');
@@ -147,7 +146,7 @@ test('an admin deletes a listing after confirming', async () => {
     renderAt(<InternshipList />, '/internships');
 
     userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete Internship' }));
+    userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete internship' }));
 
     await waitFor(() => expect(calls.some((c) => c.method === 'delete' && c.path === '/internship/1')).toBe(true));
 });
@@ -157,10 +156,10 @@ test('companies open the details dialog instead of applying', async () => {
     fakeBackend([['get', '/internship/my-posts', [LISTINGS[0]]]]);
     renderAt(<InternshipList />, '/internships');
 
-    userEvent.click(await screen.findByRole('button', { name: 'View Details' }));
+    userEvent.click(await screen.findByRole('button', { name: 'Details' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Internship Details')).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName('Backend Intern');
     expect(within(dialog).getByText('Docker')).toBeInTheDocument();
 });
 
@@ -179,30 +178,25 @@ test('the details dialog shows the posting date, and leaves it out when there is
     ]);
     renderAt(<InternshipList />, '/internships');
 
-    const [first, second] = await screen.findAllByRole('button', { name: 'View Details' });
+    const [first, second] = await screen.findAllByRole('button', { name: 'Details' });
     userEvent.click(first);
     const dialog = await screen.findByRole('dialog');
-    const expected = `Posted on: ${new Date(posted).toLocaleDateString()} | Status: Active`;
-    expect(within(dialog).getByText(expected)).toBeInTheDocument();
+    expect(within(dialog).getByText('Posted 20 Oct 2026. Open')).toBeInTheDocument();
     userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     userEvent.click(second);
     const other = await screen.findByRole('dialog');
-    expect(within(other).getByText('Status: Active')).toBeInTheDocument();
+    expect(within(other).getByText('Open')).toBeInTheDocument();
     expect(within(other).queryByText(/Invalid Date/)).not.toBeInTheDocument();
 });
 
-test('a rupee stipend sits next to a banknote icon, not a dollar sign', async () => {
+test('location, length and pay sit on one line under the title', async () => {
     signIn(student);
-    fakeBackend([['get', '/internship/list', [{ ...LISTINGS[0], stipend: '₹40,000/month' }]]]);
+    fakeBackend([['get', '/internship/list', [{ ...LISTINGS[0], duration: '6 months', stipend: '₹40,000/month' }]]]);
     renderAt(<InternshipList />, '/internships');
 
-    expect(await screen.findByText('₹40,000/month')).toBeInTheDocument();
-
-    // The card's only money icon is the banknote
-    expect(screen.getByTestId('PaymentsIcon')).toBeInTheDocument();
-    expect(screen.queryByTestId('MonetizationOnIcon')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Chennai, 6 months, ₹40,000\/month/)).toBeInTheDocument();
 });
 
 test('a load failure shows the error', async () => {

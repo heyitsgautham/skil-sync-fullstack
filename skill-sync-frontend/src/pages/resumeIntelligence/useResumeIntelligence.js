@@ -1,16 +1,9 @@
-import { useState, useEffect } from 'react';
-import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import WorkIcon from '@mui/icons-material/Work';
-import SchoolIcon from '@mui/icons-material/School';
-import CodeIcon from '@mui/icons-material/Code';
-import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import TextFieldsIcon from '@mui/icons-material/TextFields';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../services/apiConfig';
 
-/** Resume list, upload, AI parsing and profile sync state for the resume intelligence page. */
+/** Resume list, upload, reading and profile sync state for the resume page. */
 export default function useResumeIntelligence() {
     const [file, setFile] = useState(null);
     const [parsedData, setParsedData] = useState(null);
@@ -18,23 +11,34 @@ export default function useResumeIntelligence() {
     const [loadingResumes, setLoadingResumes] = useState(false);
     const [processingDetails, setProcessingDetails] = useState(null);
     const [dragActive, setDragActive] = useState(false);
-    const [activeStep, setActiveStep] = useState(-1);
+    // True only while a new file is being read, which takes far longer than opening a stored one
+    const [reading, setReading] = useState(false);
     const [myResumes, setMyResumes] = useState([]);
     const [selectedResumeId, setSelectedResumeId] = useState(null);
-    const [processingSteps, setProcessingSteps] = useState([
-        { label: 'Uploading file to server', completed: false, icon: <CloudUploadIcon /> },
-        { label: 'Extracting text from PDF using PyPDF2', completed: false, icon: <TextFieldsIcon /> },
-        { label: 'Analyzing skills section with AI', completed: false, icon: <CodeIcon /> },
-        { label: 'Extracting work experience details', completed: false, icon: <WorkIcon /> },
-        { label: 'Identifying education background', completed: false, icon: <SchoolIcon /> },
-        { label: 'Processing certifications and projects', completed: false, icon: <EmojiEventsIcon /> },
-        { label: 'Finalizing AI analysis', completed: false, icon: <AutoAwesomeIcon /> },
-    ]);
-
     // Fetch user's resumes on component mount
     useEffect(() => {
-        fetchMyResumes();
+        fetchMyResumes().then(showResumeInUse);
     }, []);
+
+    // Set by the first thing the student does, after which the opening view must not appear over it
+    const hasActed = useRef(false);
+
+    // Open on what was read from the resume in use, without putting it in use again
+    const showResumeInUse = async (resumes) => {
+        const inUse = resumes?.find((resume) => resume.is_active === 1);
+        if (!inUse) return;
+        try {
+            const response = await axios.get(`${API_BASE_URL}/resume/${inUse.id}/parsed-data`, {
+                headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+            });
+            if (hasActed.current) return;
+            setParsedData(response.data.structured_data);
+            setSelectedResumeId(inUse.id);
+        } catch (error) {
+            // Older resumes have nothing stored to show, and choosing one says so
+            console.error('Error loading the resume in use:', error);
+        }
+    };
 
     // Fetch all resumes for current user
     const fetchMyResumes = async () => {
@@ -45,6 +49,7 @@ export default function useResumeIntelligence() {
                 headers: { Authorization: `Bearer ${token}` },
             });
             setMyResumes(response.data);
+            return response.data;
         } catch (error) {
             console.error('Error fetching resumes:', error);
             toast.error('Failed to load your resumes');
@@ -55,6 +60,7 @@ export default function useResumeIntelligence() {
 
     // Load parsed data for a specific resume and automatically save to profile
     const loadResumeData = async (resumeId) => {
+        hasActed.current = true;
         setLoading(true);
         setSelectedResumeId(resumeId);
         try {
@@ -105,14 +111,14 @@ export default function useResumeIntelligence() {
                             headers: { Authorization: `Bearer ${token}` },
                         },
                     );
-                    toast.success('✅ Resume activated and profile updated!');
+                    toast.success('This resume is now in use');
                 } catch (profileError) {
                     console.error('Error updating profile:', profileError);
-                    toast.success('Resume activated successfully!');
+                    toast.success('This resume is now in use');
                     // Don't show error to user, just log it
                 }
             } else {
-                toast.success('Resume activated successfully!');
+                toast.success('This resume is now in use');
             }
         } catch (error) {
             console.error('Error loading resume:', error);
@@ -122,37 +128,30 @@ export default function useResumeIntelligence() {
         }
     };
 
-    const handleFileUpload = (e) => {
-        if (!e.target.files || !e.target.files[0]) return;
-
-        const selectedFile = e.target.files[0];
+    const chooseFile = (chosen) => {
+        if (!chosen) return;
         const validTypes = [
             'application/pdf',
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'application/msword',
             'text/plain',
         ];
-
-        if (!validTypes.includes(selectedFile.type)) {
+        if (!validTypes.includes(chosen.type)) {
             toast.error('Please upload a PDF, DOCX, DOC, or TXT file');
             return;
         }
-
-        if (selectedFile.size > 10 * 1024 * 1024) {
-            // 10MB limit
+        if (chosen.size > 10 * 1024 * 1024) {
             toast.error('File size must be less than 10MB');
             return;
         }
-
-        setFile(selectedFile);
+        hasActed.current = true;
+        setFile(chosen);
         setParsedData(null);
         setProcessingDetails(null);
         setSelectedResumeId(null);
-        // Reset processing steps
-        setActiveStep(-1);
-        setProcessingSteps((prev) => prev.map((step) => ({ ...step, completed: false })));
-        toast.success(`Selected: ${selectedFile.name}`);
     };
+
+    const handleFileUpload = (e) => chooseFile(e.target.files?.[0]);
 
     const handleDrag = (e) => {
         e.preventDefault();
@@ -168,33 +167,7 @@ export default function useResumeIntelligence() {
         e.preventDefault();
         e.stopPropagation();
         setDragActive(false);
-
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-            const droppedFile = e.dataTransfer.files[0];
-            const validTypes = [
-                'application/pdf',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                'application/msword',
-                'text/plain',
-            ];
-
-            if (!validTypes.includes(droppedFile.type)) {
-                toast.error('Please upload a PDF, DOCX, DOC, or TXT file');
-                return;
-            }
-
-            if (droppedFile.size > 10 * 1024 * 1024) {
-                toast.error('File size must be less than 10MB');
-                return;
-            }
-
-            setFile(droppedFile);
-            setParsedData(null);
-            setProcessingDetails(null);
-            setActiveStep(-1);
-            setProcessingSteps((prev) => prev.map((step) => ({ ...step, completed: false })));
-            toast.success(`Selected: ${droppedFile.name}`);
-        }
+        chooseFile(e.dataTransfer.files?.[0]);
     };
 
     // Delete resume handler
@@ -212,7 +185,7 @@ export default function useResumeIntelligence() {
                 headers: { Authorization: `Bearer ${token}` },
             });
 
-            toast.success('Resume deleted successfully');
+            toast.success('Resume deleted');
 
             // If the deleted resume was being viewed, clear the view
             if (selectedResumeId === resumeId) {
@@ -229,21 +202,6 @@ export default function useResumeIntelligence() {
         }
     };
 
-    // Simulate processing steps for demo
-    const simulateProcessingSteps = async () => {
-        const stepDurations = [800, 1200, 1500, 1300, 1000, 900, 700]; // milliseconds for each step
-
-        for (let i = 0; i < processingSteps.length; i++) {
-            setActiveStep(i);
-            await new Promise((resolve) => setTimeout(resolve, stepDurations[i]));
-            setProcessingSteps((prev) => {
-                const updated = [...prev];
-                updated[i].completed = true;
-                return updated;
-            });
-        }
-    };
-
     const handleParseResume = async () => {
         if (!file) {
             toast.error('Please select a file first');
@@ -251,15 +209,13 @@ export default function useResumeIntelligence() {
         }
 
         setLoading(true);
+        setReading(true);
         setParsedData(null);
         setProcessingDetails(null);
         const formData = new FormData();
         formData.append('file', file);
 
         try {
-            // Start simulating processing steps
-            const simulationPromise = simulateProcessingSteps();
-
             const token = localStorage.getItem('token');
             const response = await axios.post(`${API_BASE_URL}/filter/parse-resume`, formData, {
                 headers: {
@@ -268,13 +224,9 @@ export default function useResumeIntelligence() {
                 },
             });
 
-            // Wait for simulation to complete
-            await simulationPromise;
-
             const structuredData = response.data.structured_data;
             setParsedData(structuredData);
             setProcessingDetails(response.data.processing_details);
-            setActiveStep(-1); // Hide stepper after completion
             setFile(null); // Clear file selection
 
             // Automatically save to profile
@@ -290,24 +242,23 @@ export default function useResumeIntelligence() {
                             headers: { Authorization: `Bearer ${token}` },
                         },
                     );
-                    toast.success('✨ Resume parsed and profile updated successfully!');
+                    toast.success('Resume read, and your profile is up to date');
                 } catch (profileError) {
                     console.error('Error updating profile:', profileError);
-                    toast.success('✨ Resume parsed successfully with AI!');
+                    toast.success('Resume read');
                 }
             } else {
-                toast.success('✨ Resume parsed successfully with AI!');
+                toast.success('Resume read');
             }
 
             // Refresh resumes list
             fetchMyResumes();
         } catch (error) {
             console.error('Error parsing resume:', error);
-            setActiveStep(-1);
-            setProcessingSteps((prev) => prev.map((step) => ({ ...step, completed: false })));
             toast.error(error.response?.data?.detail || 'Failed to parse resume. Please try again.');
         } finally {
             setLoading(false);
+            setReading(false);
         }
     };
 
@@ -317,28 +268,18 @@ export default function useResumeIntelligence() {
         parsedData,
         setParsedData,
         loading,
-        setLoading,
+        reading,
         loadingResumes,
-        setLoadingResumes,
         processingDetails,
         setProcessingDetails,
         dragActive,
-        setDragActive,
-        activeStep,
-        setActiveStep,
         myResumes,
-        setMyResumes,
         selectedResumeId,
-        setSelectedResumeId,
-        processingSteps,
-        setProcessingSteps,
-        fetchMyResumes,
         loadResumeData,
         handleFileUpload,
         handleDrag,
         handleDrop,
         handleDeleteResume,
-        simulateProcessingSteps,
         handleParseResume,
     };
 }
