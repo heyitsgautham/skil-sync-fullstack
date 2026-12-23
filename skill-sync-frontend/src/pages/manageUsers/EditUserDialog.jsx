@@ -56,10 +56,10 @@ const EditUserDialog = ({
                                     onChange={(e) => set('is_active', e.target.checked ? 1 : 0)}
                                 />
                             }
-                            label="Show to companies"
+                            label="Account active"
                         />
                         <FormHelperText sx={{ mx: 0 }}>
-                            When this is off, no company sees this student in a ranking.
+                            When this is off, the student can't log in and no company sees them.
                         </FormHelperText>
                     </FormControl>
                 )}

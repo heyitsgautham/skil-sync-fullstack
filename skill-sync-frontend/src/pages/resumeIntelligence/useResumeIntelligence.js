@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../services/apiConfig';
@@ -20,6 +20,9 @@ export default function useResumeIntelligence() {
         fetchMyResumes().then(showResumeInUse);
     }, []);
 
+    // Set by the first thing the student does, after which the opening view must not appear over it
+    const hasActed = useRef(false);
+
     // Open on what was read from the resume in use, without putting it in use again
     const showResumeInUse = async (resumes) => {
         const inUse = resumes?.find((resume) => resume.is_active === 1);
@@ -28,8 +31,9 @@ export default function useResumeIntelligence() {
             const response = await axios.get(`${API_BASE_URL}/resume/${inUse.id}/parsed-data`, {
                 headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
             });
-            setParsedData((current) => current || response.data.structured_data);
-            setSelectedResumeId((current) => current || inUse.id);
+            if (hasActed.current) return;
+            setParsedData(response.data.structured_data);
+            setSelectedResumeId(inUse.id);
         } catch (error) {
             // Older resumes have nothing stored to show, and choosing one says so
             console.error('Error loading the resume in use:', error);
@@ -56,6 +60,7 @@ export default function useResumeIntelligence() {
 
     // Load parsed data for a specific resume and automatically save to profile
     const loadResumeData = async (resumeId) => {
+        hasActed.current = true;
         setLoading(true);
         setSelectedResumeId(resumeId);
         try {
@@ -139,6 +144,7 @@ export default function useResumeIntelligence() {
             toast.error('File size must be less than 10MB');
             return;
         }
+        hasActed.current = true;
         setFile(chosen);
         setParsedData(null);
         setProcessingDetails(null);

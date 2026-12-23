@@ -24,8 +24,7 @@ const statusOf = (user) => {
     if (user.role.toLowerCase() === 'company') {
         return user.anonymization_enabled ? 'Sees resumes without names' : 'Sees full resumes';
     }
-    if (user.is_active === 1) return 'Active';
-    return user.role.toLowerCase() === 'student' ? 'Hidden from companies' : 'Inactive';
+    return user.is_active === 1 ? 'Active' : "Can't log in";
 };
 
 /** One row per account, with its role, what it can do, and edit and delete. */

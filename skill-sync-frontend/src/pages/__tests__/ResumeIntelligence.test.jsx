@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
 import ResumeIntelligence from '../ResumeIntelligence';
@@ -153,4 +153,25 @@ test('rejects files that are not resumes', async () => {
     fireEvent.change(input, { target: { files: [new File(['x'], 'photo.png', { type: 'image/png' })] } });
 
     expect(toast.error).toHaveBeenCalledWith('Please upload a PDF, DOCX, DOC, or TXT file');
+});
+
+test('the resume in use never appears over a replacement chosen before it loaded', async () => {
+    let finish;
+    fakeBackend([
+        ['get', '/resume/my-resumes', RESUMES],
+        ['get', '/resume/5/parsed-data', () => new Promise((resolve) => (finish = resolve))],
+        ['post', '/filter/parse-resume', fail(500, 'Could not read this file')],
+    ]);
+    renderAt(<ResumeIntelligence />, '/resume-intelligence');
+    await screen.findByText('asha_cv.pdf');
+    await waitFor(() => expect(finish).toBeDefined());
+
+    const replacement = new File(['%PDF'], 'new_cv.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Choose file'), { target: { files: [replacement] } });
+    userEvent.click(screen.getByRole('button', { name: 'Read resume' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not read this file'));
+    await act(async () => finish({ structured_data: PARSED }));
+
+    expect(screen.getByText(/^new_cv\.pdf/)).toBeInTheDocument();
+    expect(screen.queryByText('Backend developer who ships FastAPI services.')).not.toBeInTheDocument();
 });

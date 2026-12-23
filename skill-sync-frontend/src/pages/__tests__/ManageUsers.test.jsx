@@ -132,3 +132,23 @@ test('explains a failed load', async () => {
 
     expect(await screen.findByText('Only administrators can access user list')).toBeInTheDocument();
 });
+
+test('turning a student off says that it also stops them logging in', async () => {
+    const calls = fakeBackend([
+        ['get', '/auth/users', [...USERS, { ...USERS[2], id: 4, full_name: 'Ravi Kumar', is_active: 0 }]],
+        ['put', '/auth/users/3', { ...USERS[2], is_active: 0 }],
+    ]);
+    renderAt(<ManageUsers />, '/admin/users');
+    expect(
+        within(await screen.findByRole('row', { name: /Ravi Kumar/ })).getByText("Can't log in"),
+    ).toBeInTheDocument();
+
+    userEvent.click(screen.getByRole('button', { name: 'Edit Asha Raman' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/the student can't log in and no company sees them/)).toBeInTheDocument();
+    userEvent.click(within(dialog).getByRole('switch', { name: 'Account active' }));
+    userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('User saved');
+    expect(calls.find((c) => c.method === 'put').body).toEqual({ full_name: 'Asha Raman', is_active: 0 });
+});
